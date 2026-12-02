@@ -283,12 +283,13 @@ const getUserInitial = (user: { name: string } | null) => {
 
 <style scoped>
 .dashboard-navbar {
-  position: sticky;
-  top: 0;
-  /* Bootstrap's $zindex-fixed: above page dropdowns (1000) and `.sticky-top`
-     (1020) that scroll under it, below the phone menu (offcanvas, 1045) and
-     modals. */
-  z-index: 1030;
+  /* The header scrolls away with the page (decided 2026-12-02, #227: a
+     sticky one took up to a third of a small phone held sideways). It was
+     declared `sticky` but never stuck while `.dashboard-content` was a
+     scroll container; `relative` keeps that behaviour and the stacking
+     (its menus above the page). */
+  position: relative;
+  z-index: 1000;
 }
 
 /* The bar's vertical padding, its height floor and the single-row content

@@ -1006,17 +1006,14 @@ browser's bold) in `--dx-table-header-color`. Pinned by
   which also pins the one-row phone navbar (search `flex: 1 1 0`, 9rem floor,
   `kbd` hidden by the `dx-navbar-search` container query below 16rem).
 - **Sticky inside the page (#227)**: `.dashboard-content` is `overflow-x:
-  clip; min-width: 0`, NEVER `hidden` (any non-visible overflow other than
-  `clip` makes it the page's scroll container, so nothing inside sticks,
-  the sticky navbar included; `min-width: 0` stops a wide child widening the
-  document). DXDashboard publishes the navbar's measured height (a
-  ResizeObserver, `offsetHeight`: layout px, never the rect, which a
-  `transform: scale()` ancestor shrinks) as `--dx-dashboard-sticky-top` on
-  its layout; theme.scss defaults it on `.dashboard-layout`, NOT `:root`, so
-  it is unset outside a dashboard. `.dashboard-main :where(*)` gets
-  `scroll-margin-top` from it, so scroll-to-error/focus/anchors stop below
-  the navbar (DXForm's "taller than the window" check subtracts the
-  computed scroll margin). Navbar z-index 1030 (`$zindex-fixed`). Pinned by
+  clip; min-width: 0` (after a `hidden` fallback for Safari < 16), never
+  `hidden` alone (that makes it the page's scroll container, so nothing
+  inside sticks; `min-width: 0` stops a wide child widening the document).
+  The NAVBAR SCROLLS AWAY on purpose (`position: relative`, decided
+  2026-12-02: sticky took a third of a small landscape phone when the
+  actions wrap). A sticky navbar would also need a page offset token,
+  `scroll-padding-top` on `html` for scroll-to-error/anchors, and a z-index
+  above `.sticky-top`: see the closed review rounds on #270. Pinned by
   `tests/components/DXDashboard.sticky.test.ts`.
 - **Default horizontal label column is 45%** (`$dx-form-label-width` →
   `--dx-form-label-width`). With no `labelCols` from the form or field,
