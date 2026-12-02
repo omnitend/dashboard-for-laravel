@@ -13,7 +13,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   longer pre-bundles reka-ui, @vueuse/core, focus-trap and @floating-ui, so
   our build now bundles them from their packages. External imports are
   unchanged (`vue`, `@inertiajs/vue3`); `dist/dashboard-for-laravel.js` is
-  about 8 KB larger gzipped (UMD about 4 KB). No API change.
+  about 8 KB larger gzipped (UMD about 4 KB). bvn's pins install two
+  `@vueuse/core` versions, but tree-shaking leaves almost nothing of the
+  second (forcing one saved 14 bytes), so there is no override. No API
+  change.
 
 ### Added
 
@@ -27,7 +30,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   favourite" titles as "New ePOS Favourite", not "New EPOS Favourite", and
   toasts read "ePOS favourite created successfully" (#267). A word counts as
   deliberately cased when its leading letters have a capital after the
-  first one, so "non-UK supplier" still reads "Non-UK Supplier".
+  first one, so "non-UK supplier" still reads "Non-UK Supplier". A
+  camelCase name ("lineItem") counts too and is no longer capitalised
+  ("New lineItem"); write item names as words.
 
 ## [0.49.3] - 2026-11-27
 

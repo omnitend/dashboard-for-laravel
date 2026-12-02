@@ -542,7 +542,10 @@ export interface Props<TItem = any> {
     /**
      * Name for item (singular), as written mid-sentence - automatically
      * pluralized (e.g., "product" → "products"). Titles and buttons Title-Case
-     * it ("New Booking Period"); toasts start it with a capital.
+     * it ("New Booking Period"); toasts start it with a capital. A word whose
+     * leading letters have a capital after the first ("ePOS", "iPad") is kept
+     * as written. The same rule is exported as `titleCaseItemName` /
+     * `capitaliseFirst`.
      */
     itemName?: string;
 

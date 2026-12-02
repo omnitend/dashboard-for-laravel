@@ -146,7 +146,9 @@ describe('titleCaseItemName / capitaliseFirst', () => {
   it('leaves deliberately cased words as written', () => {
     expect(titleCaseItemName('ePOS favourite')).toBe('ePOS Favourite');
     expect(titleCaseItemName('iPad stand')).toBe('iPad Stand');
-    expect(titleCaseItemName('VAT rate')).toBe('VAT Rate');
+    expect(titleCaseItemName('order via eBay')).toBe('Order Via eBay');
+    // Chosen behaviour: camelCase reads the same as eBay and is kept.
+    expect(titleCaseItemName('lineItem')).toBe('lineItem');
     expect(titleCaseItemName('a la carte item')).toBe('A La Carte Item');
     expect(titleCaseItemName('x-ray')).toBe('X-ray');
     expect(capitaliseFirst('ePOS favourite created successfully')).toBe(
@@ -160,7 +162,7 @@ describe('titleCaseItemName / capitaliseFirst', () => {
   it('still capitalises a hyphenated prefix before an acronym', () => {
     expect(titleCaseItemName('non-UK supplier')).toBe('Non-UK Supplier');
     expect(titleCaseItemName('pre-VAT price')).toBe('Pre-VAT Price');
-    expect(titleCaseItemName("McDonald's order")).toBe("McDonald's Order");
+    expect(titleCaseItemName("mcDonald's order")).toBe("mcDonald's Order");
     expect(capitaliseFirst('non-UK supplier created successfully')).toBe(
       'Non-UK supplier created successfully',
     );
