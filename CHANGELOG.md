@@ -26,7 +26,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A deliberately cased word in `itemName` keeps its casing: "ePOS
   favourite" titles as "New ePOS Favourite", not "New EPOS Favourite", and
   toasts read "ePOS favourite created successfully" (#267). A word counts as
-  deliberately cased when it has a capital after its first letter.
+  deliberately cased when its leading letters have a capital after the
+  first one, so "non-UK supplier" still reads "Non-UK Supplier".
 
 ## [0.49.3] - 2026-11-27
 

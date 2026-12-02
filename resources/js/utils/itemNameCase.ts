@@ -35,13 +35,16 @@ export function capitaliseFirst(text: string): string {
 }
 
 /**
- * A word with a capital after its first character ("ePOS", "iPad",
- * "McDonald's") was cased on purpose; capitalising its first letter would
- * turn "ePOS" into "EPOS". All-capitals words ("SKU") are unaffected either
- * way. (A "starts with two lower-case letters" rule would also skip
- * one-letter words: "a la carte".)
+ * A word whose leading run of letters has a capital after its first
+ * character ("ePOS", "iPad", "McDonald's") was cased on purpose;
+ * capitalising its first letter would turn "ePOS" into "EPOS". Only that
+ * leading run counts, so "non-UK" (an acronym after a hyphen) is still
+ * capitalised. All-capitals words ("SKU") are unaffected either way. (A
+ * "starts with two lower-case letters" rule would also skip one-letter
+ * words: "a la carte".)
  */
 function isDeliberatelyCased(word: string): boolean {
-    const rest = word.slice(1);
+    const leadingLetters = word.match(/^\p{L}+/u)?.[0] ?? "";
+    const rest = leadingLetters.slice(1);
     return rest !== rest.toLowerCase();
 }
