@@ -285,7 +285,10 @@ const getUserInitial = (user: { name: string } | null) => {
 .dashboard-navbar {
   position: sticky;
   top: 0;
-  z-index: 1000;
+  /* Bootstrap's $zindex-fixed: above page dropdowns (1000) and `.sticky-top`
+     (1020) that scroll under it, below the phone menu (offcanvas, 1045) and
+     modals. */
+  z-index: 1030;
 }
 
 /* The bar's vertical padding, its height floor and the single-row content

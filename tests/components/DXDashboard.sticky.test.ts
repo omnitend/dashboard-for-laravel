@@ -40,10 +40,13 @@ const scrollWindowTo = async (top: number) => {
   }
 };
 
-const mountDashboard = async (options: { wideChild?: boolean; actions?: boolean } = {}) => {
+const mountDashboard = async (
+  options: { wideChild?: boolean; actions?: boolean; wrapperStyle?: string; stickyTopBar?: boolean } = {},
+) => {
   localStorage.setItem(STORAGE_KEY, JSON.stringify(true));
-  const screen = render(DXDashboard, {
-    props: {
+  const dashboard = (slots: Record<string, unknown>) =>
+    h(DXDashboard, dashboardProps, slots);
+  const dashboardProps = {
       navigation: sampleNavigation,
       currentUrl: '/dashboard',
       title: 'My App',
@@ -52,10 +55,14 @@ const mountDashboard = async (options: { wideChild?: boolean; actions?: boolean 
       fluid: true,
       dashboardId: 'sticky-test',
       storageKey: STORAGE_KEY,
-    },
-    slots: {
+  };
+  const slots = {
       default: () => [
-        h('div', { style: 'height: 300px' }, 'Intro'),
+        h('div', { class: 'scroll-target', style: 'height: 40px' }, 'Top field'),
+        h('div', { style: 'height: 260px' }, 'Intro'),
+        options.stickyTopBar
+          ? h('div', { class: 'sticky-top bootstrap-sticky-bar', style: 'background: white; height: 200px' }, 'Bar')
+          : null,
         h(
           'div',
           {
@@ -77,7 +84,12 @@ const mountDashboard = async (options: { wideChild?: boolean; actions?: boolean 
               h('button', { class: 'btn btn-primary' }, 'A long page action label'),
           }
         : {}),
-    },
+  };
+  const screen = render({
+    render: () =>
+      options.wrapperStyle
+        ? h('div', { style: options.wrapperStyle }, [dashboard(slots)])
+        : dashboard(slots),
   });
   await expect.element(screen.getByText('Save 3 choices')).toBeVisible();
   await settled();
@@ -141,6 +153,64 @@ describe('DXDashboard: sticky elements in the page (#227)', () => {
     const narrow = parseFloat(layout.style.getPropertyValue('--dx-dashboard-sticky-top'));
     expect(narrow).toBeGreaterThan(wide);
     expect(narrow).toBeCloseTo(rectOf(screen.container, '.dashboard-navbar').height, 0);
+  });
+
+  it('measures the navbar in layout px under a scaled ancestor', async () => {
+    await page.viewport(1280, 800);
+    const screen = await mountDashboard({
+      wrapperStyle: 'transform: scale(0.5); transform-origin: 0 0',
+    });
+
+    await scrollWindowTo(600);
+    expect(window.scrollY).toBeGreaterThan(300);
+    const navbar = rectOf(screen.container, '.dashboard-navbar');
+    const probe = rectOf(screen.container, '.sticky-probe');
+    // Positive control: the rect really is scaled.
+    expect(navbar.height).toBeLessThan(40);
+    expect(probe.top).toBeCloseTo(navbar.bottom, 0);
+  });
+
+  it('leaves the token unset outside a dashboard, so a fallback applies', async () => {
+    await page.viewport(1280, 800);
+    expect(getComputedStyle(document.body).getPropertyValue('--dx-dashboard-sticky-top').trim()).toBe('');
+    const bare = document.createElement('div');
+    bare.className = 'dashboard-layout';
+    document.body.append(bare);
+    try {
+      // Before mount (or server-rendered), the layout falls back to the header height.
+      expect(getComputedStyle(bare).getPropertyValue('--dx-dashboard-sticky-top').trim()).toBe(
+        getComputedStyle(document.documentElement).getPropertyValue('--dx-dashboard-header-height').trim(),
+      );
+    } finally {
+      bare.remove();
+    }
+  });
+
+  it('scrolls an element into view below the navbar, not under it', async () => {
+    await page.viewport(1280, 800);
+    const screen = await mountDashboard();
+    await scrollWindowTo(2000);
+
+    screen.container.querySelector<HTMLElement>('.scroll-target')!.scrollIntoView({ block: 'nearest', behavior: 'instant' as ScrollBehavior });
+    await scrollWindowTo(window.scrollY);
+    const navbar = rectOf(screen.container, '.dashboard-navbar');
+    const target = rectOf(screen.container, '.scroll-target');
+    // Positive control: the window did scroll back up to it.
+    expect(window.scrollY).toBeLessThan(2000);
+    expect(target.top).toBeGreaterThanOrEqual(navbar.bottom - 0.5);
+  });
+
+  it('keeps the navbar above a Bootstrap .sticky-top bar scrolled under it', async () => {
+    await page.viewport(1280, 800);
+    const screen = await mountDashboard({ stickyTopBar: true });
+    await scrollWindowTo(1500);
+
+    const navbar = rectOf(screen.container, '.dashboard-navbar');
+    const bar = rectOf(screen.container, '.bootstrap-sticky-bar');
+    // Positive control: the bar sits at the top of the window, overlapping the navbar.
+    expect(bar.top).toBeLessThan(navbar.bottom);
+    const hit = document.elementFromPoint(navbar.left + navbar.width / 2, navbar.top + navbar.height / 2);
+    expect(hit?.closest('.dashboard-navbar')).toBeTruthy();
   });
 
   it('still does not scroll sideways on a phone with a wide child', async () => {

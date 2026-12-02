@@ -1117,11 +1117,24 @@ fieldset:disabled .b-form-file-control {
   // brand row and the line under both (`.dashboard-layout--sidebar-dark`).
   --dx-dashboard-header-bg: var(--bs-light);
   --dx-dashboard-header-border-width: 0px; // with a unit: it is subtracted in calc()
-  // Where a page's `position: sticky` element should stop: under the sticky
-  // navbar (#227). DXDashboard overwrites it on its layout with the navbar's
-  // measured height (taller when the actions wrap below `md`); this is the
-  // value before mount and in server-rendered markup.
+}
+
+// Where a page's `position: sticky` element should stop: under the sticky
+// navbar (#227). DXDashboard overwrites it on this element with the navbar's
+// measured height (taller when the actions wrap below `md`); this is the
+// value before mount and in server-rendered markup. Declared here, not on
+// `:root`, so it is unset outside a dashboard (a `var(..., 0px)` fallback
+// then applies) and resolves a header height overridden on the layout.
+.dashboard-layout {
   --dx-dashboard-sticky-top: var(--dx-dashboard-header-height);
+}
+
+// Anything scrolled into view in the page (DXForm's scroll to an error,
+// focus, `#anchor` links) stops below the sticky navbar, not under it.
+// `:where()` keeps it at zero specificity, so a consumer's own
+// `scroll-margin-top` wins.
+.dashboard-main :where(*) {
+  scroll-margin-top: var(--dx-dashboard-sticky-top, 0px);
 }
 
 .dashboard-layout--sidebar-dark {

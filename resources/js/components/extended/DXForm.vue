@@ -1037,7 +1037,11 @@ async function renderedErrorElement(
 function scrollFieldIntoView(element: HTMLElement): void {
     const control =
         firstFocusable(element, EDITABLE_CONTROL) ?? firstFocusable(element, ANY_FOCUSABLE);
-    if (control !== null && element.getBoundingClientRect().height > window.innerHeight) {
+    // The usable height excludes the space a sticky header takes, which the
+    // dashboard declares as the field's scroll-margin-top.
+    const usableHeight =
+        window.innerHeight - (parseFloat(getComputedStyle(element).scrollMarginTop) || 0);
+    if (control !== null && element.getBoundingClientRect().height > usableHeight) {
         control.scrollIntoView({ block: "center" });
         return;
     }

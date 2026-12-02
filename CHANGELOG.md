@@ -16,16 +16,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   scroll sideways.
 - **The navbar now stays at the top of the window while the page scrolls.**
   It has always been declared `position: sticky`, but the bug above stopped
-  it sticking. If an app relied on the header scrolling away, add
-  `.dashboard-navbar { position: static; }` to its own styles.
+  it sticking. Its z-index rises from 1000 to 1030 (Bootstrap's
+  `$zindex-fixed`), so page dropdowns and `.sticky-top` bars pass under it.
+  Anything scrolled into view in the page (DXForm's scroll to an error,
+  focus, `#anchor` links) now stops below it, through a zero-specificity
+  `scroll-margin-top` on `.dashboard-main`'s descendants. If an app relied on
+  the header scrolling away, add
+  `.dashboard-navbar { position: static; }` and
+  `.dashboard-layout { --dx-dashboard-sticky-top: 0px !important; }` (the
+  `!important` beats the measured value DXDashboard writes inline).
 
 ### Added
 
 - `--dx-dashboard-sticky-top`: where a page's sticky element should stop,
   under the navbar. DXDashboard sets it to the navbar's measured height
   (taller when the actions wrap below `md`); before mount it is
-  `--dx-dashboard-header-height`. Use `top: var(--dx-dashboard-sticky-top,
-  0px)`.
+  `--dx-dashboard-header-height`. It is set only inside a dashboard, so use
+  `top: var(--dx-dashboard-sticky-top, 0px)`.
 
 ## [0.49.3] - 2026-11-27
 

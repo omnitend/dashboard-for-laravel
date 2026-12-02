@@ -1010,8 +1010,13 @@ browser's bold) in `--dx-table-header-color`. Pinned by
   `clip` makes it the page's scroll container, so nothing inside sticks,
   the sticky navbar included; `min-width: 0` stops a wide child widening the
   document). DXDashboard publishes the navbar's measured height (a
-  ResizeObserver) as `--dx-dashboard-sticky-top` on its layout; theme.scss
-  falls back to the header height. Pinned by
+  ResizeObserver, `offsetHeight`: layout px, never the rect, which a
+  `transform: scale()` ancestor shrinks) as `--dx-dashboard-sticky-top` on
+  its layout; theme.scss defaults it on `.dashboard-layout`, NOT `:root`, so
+  it is unset outside a dashboard. `.dashboard-main :where(*)` gets
+  `scroll-margin-top` from it, so scroll-to-error/focus/anchors stop below
+  the navbar (DXForm's "taller than the window" check subtracts the
+  computed scroll margin). Navbar z-index 1030 (`$zindex-fixed`). Pinned by
   `tests/components/DXDashboard.sticky.test.ts`.
 - **Default horizontal label column is 45%** (`$dx-form-label-width` →
   `--dx-form-label-width`). With no `labelCols` from the form or field,

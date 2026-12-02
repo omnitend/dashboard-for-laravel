@@ -474,7 +474,9 @@ let navbarResizeObserver: ResizeObserver | null = null;
 const publishStickyTop = (navbar: HTMLElement) => {
   layoutRef.value?.style.setProperty(
     '--dx-dashboard-sticky-top',
-    `${navbar.getBoundingClientRect().height}px`,
+    // offsetHeight is in layout px, what a CSS `top` uses; the rect is in
+    // transformed px and is wrong under a `transform: scale()` ancestor.
+    `${navbar.offsetHeight}px`,
   );
 };
 
@@ -551,6 +553,7 @@ defineExpose({
      could stick, the navbar included (#227). `min-width: 0` does what
      `hidden` did as a side effect: a wide child cannot widen this flex item,
      or the document, past the screen. */
+  overflow-x: hidden; /* fallback where `clip` is unsupported (Safari < 16) */
   overflow-x: clip;
   min-width: 0;
 }
