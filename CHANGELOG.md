@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- bootstrap-vue-next 1.2.4 → 1.2.5 (#264). Its only change is that it no
+  longer pre-bundles reka-ui, @vueuse/core, focus-trap and @floating-ui, so
+  our build now bundles them from their packages. External imports are
+  unchanged (`vue`, `@inertiajs/vue3`); `dist/dashboard-for-laravel.js` is
+  about 8 KB larger gzipped (UMD about 4 KB). No API change.
+
 ### Added
 
 - `titleCaseItemName` and `capitaliseFirst` are exported: the casing
