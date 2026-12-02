@@ -466,7 +466,27 @@ watch(phoneMenuOpen, (isOpen) => {
   }
 });
 
+// The navbar is sticky, so a sticky element in the page must sit below it.
+// Its height is the header height on one row but grows when the actions wrap
+// below `md`, so measure it and publish `--dx-dashboard-sticky-top` on the
+// layout (#227). theme.scss falls back to the header height before mount.
+let navbarResizeObserver: ResizeObserver | null = null;
+const publishStickyTop = (navbar: HTMLElement) => {
+  layoutRef.value?.style.setProperty(
+    '--dx-dashboard-sticky-top',
+    `${navbar.getBoundingClientRect().height}px`,
+  );
+};
+
 onMounted(() => {
+  const navbar = layoutRef.value?.querySelector<HTMLElement>(
+    ':scope > .dashboard-content > .dashboard-navbar',
+  );
+  if (navbar && typeof ResizeObserver !== 'undefined') {
+    publishStickyTop(navbar);
+    navbarResizeObserver = new ResizeObserver(() => publishStickyTop(navbar));
+    navbarResizeObserver.observe(navbar);
+  }
   refreshPhoneQuery();
   listeningForPhoneChanges = true;
   phoneMediaQuery?.addEventListener('change', onPhoneMediaChange);
@@ -487,6 +507,8 @@ onActivated(() => {
 });
 
 onBeforeUnmount(() => {
+  navbarResizeObserver?.disconnect();
+  navbarResizeObserver = null;
   phoneMediaQuery?.removeEventListener('change', onPhoneMediaChange);
   listeningForPhoneChanges = false;
   document.removeEventListener('keydown', onKeydown);
@@ -524,7 +546,13 @@ defineExpose({
 .dashboard-content {
   display: flex;
   flex-direction: column;
-  overflow-x: hidden;
+  /* `clip`, not `hidden`: `hidden` made this the page's scroll container
+     (overflow-y computes to auto), so the window scrolled and nothing inside
+     could stick, the navbar included (#227). `min-width: 0` does what
+     `hidden` did as a side effect: a wide child cannot widen this flex item,
+     or the document, past the screen. */
+  overflow-x: clip;
+  min-width: 0;
 }
 
 .dashboard-main {

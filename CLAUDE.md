@@ -1005,6 +1005,14 @@ browser's bold) in `--dx-table-header-color`. Pinned by
   exactly that). Pinned by `tests/components/DXDashboard.header.test.ts`,
   which also pins the one-row phone navbar (search `flex: 1 1 0`, 9rem floor,
   `kbd` hidden by the `dx-navbar-search` container query below 16rem).
+- **Sticky inside the page (#227)**: `.dashboard-content` is `overflow-x:
+  clip; min-width: 0`, NEVER `hidden` (any non-visible overflow other than
+  `clip` makes it the page's scroll container, so nothing inside sticks,
+  the sticky navbar included; `min-width: 0` stops a wide child widening the
+  document). DXDashboard publishes the navbar's measured height (a
+  ResizeObserver) as `--dx-dashboard-sticky-top` on its layout; theme.scss
+  falls back to the header height. Pinned by
+  `tests/components/DXDashboard.sticky.test.ts`.
 - **Default horizontal label column is 45%** (`$dx-form-label-width` →
   `--dx-form-label-width`). With no `labelCols` from the form or field,
   DXField passes BFormGroup `labelColsSm: true` (a `col-sm`, so it stacks below

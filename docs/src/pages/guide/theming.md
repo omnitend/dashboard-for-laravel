@@ -424,6 +424,19 @@ and `1px` beside the dark sidebar, whose brand row stays navy). `--dx-dashboard-
 is the page and navbar side gutter: 20px, and 16px below 576px (the full-screen
 modal's edge).
 
+The navbar sticks to the top of the window as the page scrolls. To make an
+element in your page stick just below it (a "Save" bar over a long list), use
+`--dx-dashboard-sticky-top`: DXDashboard sets it to the navbar's measured
+height, which is taller than `--dx-dashboard-header-height` when the navbar's
+actions wrap to a second row on a narrow screen.
+
+```css
+.save-bar {
+  position: sticky;
+  top: var(--dx-dashboard-sticky-top, 0px);
+}
+```
+
 Keep text tokens at 4.5:1 or better against the background they sit on. The
 light defaults are pinned by tests: links 4.87:1, the active item 15.4:1 and
 group headers 17.3:1. The legacy admin's link grey `#7c8293` is 3.84:1 and

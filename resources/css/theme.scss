@@ -1117,6 +1117,11 @@ fieldset:disabled .b-form-file-control {
   // brand row and the line under both (`.dashboard-layout--sidebar-dark`).
   --dx-dashboard-header-bg: var(--bs-light);
   --dx-dashboard-header-border-width: 0px; // with a unit: it is subtracted in calc()
+  // Where a page's `position: sticky` element should stop: under the sticky
+  // navbar (#227). DXDashboard overwrites it on its layout with the navbar's
+  // measured height (taller when the actions wrap below `md`); this is the
+  // value before mount and in server-rendered markup.
+  --dx-dashboard-sticky-top: var(--dx-dashboard-header-height);
 }
 
 .dashboard-layout--sidebar-dark {

@@ -7,6 +7,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- `position: sticky` works inside `DXDashboard`'s page (#227). The content
+  area set `overflow-x: hidden`, which made it the page's scroll container,
+  so nothing inside could stick. It now uses `overflow-x: clip` with
+  `min-width: 0`, which still stops a wide child from making the page
+  scroll sideways.
+- **The navbar now stays at the top of the window while the page scrolls.**
+  It has always been declared `position: sticky`, but the bug above stopped
+  it sticking. If an app relied on the header scrolling away, add
+  `.dashboard-navbar { position: static; }` to its own styles.
+
+### Added
+
+- `--dx-dashboard-sticky-top`: where a page's sticky element should stop,
+  under the navbar. DXDashboard sets it to the navbar's measured height
+  (taller when the actions wrap below `md`); before mount it is
+  `--dx-dashboard-header-height`. Use `top: var(--dx-dashboard-sticky-top,
+  0px)`.
+
 ## [0.49.3] - 2026-11-27
 
 ### Changed
