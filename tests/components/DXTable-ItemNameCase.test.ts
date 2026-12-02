@@ -113,4 +113,23 @@ describe('titleCaseItemName / capitaliseFirst', () => {
     expect(capitaliseFirst('booking period created')).toBe('Booking period created');
     expect(capitaliseFirst('')).toBe('');
   });
+
+  // #267: a word with a capital after its first letter is deliberately cased.
+  it('leaves deliberately cased words as written', () => {
+    expect(titleCaseItemName('ePOS favourite')).toBe('ePOS Favourite');
+    expect(titleCaseItemName('iPad stand')).toBe('iPad Stand');
+    expect(titleCaseItemName('VAT rate')).toBe('VAT Rate');
+    expect(titleCaseItemName('a la carte item')).toBe('A La Carte Item');
+    expect(titleCaseItemName('x-ray')).toBe('X-ray');
+    expect(capitaliseFirst('ePOS favourite created successfully')).toBe(
+      'ePOS favourite created successfully',
+    );
+    expect(capitaliseFirst('a booking created')).toBe('A booking created');
+  });
+
+  it('is exported from the package entry', async () => {
+    const entry = await import('../../resources/js/index');
+    expect(entry.titleCaseItemName).toBe(titleCaseItemName);
+    expect(entry.capitaliseFirst).toBe(capitaliseFirst);
+  });
 });

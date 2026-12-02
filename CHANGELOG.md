@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `titleCaseItemName` and `capitaliseFirst` are exported: the casing
+  DXTable applies to `itemName` in its titles, buttons and toasts, for apps
+  that draw their own matching button or title (#267).
+
+### Fixed
+
+- A deliberately cased word in `itemName` keeps its casing: "ePOS
+  favourite" titles as "New ePOS Favourite", not "New EPOS Favourite", and
+  toasts read "ePOS favourite created successfully" (#267). A word counts as
+  deliberately cased when it has a capital after its first letter.
+
 ## [0.49.3] - 2026-11-27
 
 ### Changed
