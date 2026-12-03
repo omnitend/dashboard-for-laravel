@@ -25,9 +25,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   why: "Use no more than 2 decimal places." ("Use a whole number." at
   `decimals: 0`). It clears on the next accepted input or when the field
   loses focus. Trailing zeros (`5.000`) are still accepted, and values set
-  in code display as before. The component's root is now a fragment (the
-  message sits after the input group), so a template ref's `$el` no longer
-  points at the `.input-group`.
+  in code display as before. While the message shows it is part of the
+  field itself, so neighbouring fields do not move. An `@input` listener on
+  the field now hears accepted input only, and a `lazy-formatter` passed
+  through `inputProps` runs on every keystroke.
 - bootstrap-vue-next 1.2.4 → 1.2.5 (#264). Its only change is that it no
   longer pre-bundles reka-ui, @vueuse/core, focus-trap and @floating-ui, so
   our build now bundles them from their packages. External imports are

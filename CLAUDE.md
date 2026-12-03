@@ -686,10 +686,20 @@ agreeing whichever runs first. Nothing is emitted, so the shown text ALWAYS
 equals the model: no invalid state, no custom validity. (The first design
 held refused text in an invalid state; a review found DXTable's modal Save,
 a reset to the same value and a hidden tab all tripped on it. Don't bring
-it back.) The message is a polite live region after the group (a fragment
-root; the theme keeps groups `nowrap`), mounted EMPTY at the first refusal
-and filled a frame later; a never-refused field renders nothing extra, so
-the affix snapshot holds. It clears on the next accepted input and on blur.
+it back.) The message is a polite live region and the input group's LAST
+CHILD (one root, through the append slot; a fragment root made it a
+separate flex/grid item in the consumer's layout). While it is mounted the
+group has `has-validation` (Bootstrap's corner rules) and theme.scss lays
+it out as a two-row GRID, not flex-wrap (which breaks by max-content and
+dropped a long affix onto its own line); the amount's track is
+`minmax(calc(5.5rem - var(--bs-border-width)), 1fr)` so rects match the
+one-row layout exactly. It mounts empty at a refusal, is filled a frame
+later, clears on the next accepted input and unmounts on blur; a
+never-refused field renders its old markup, so the affix snapshot holds.
+Attrs are filtered in the render (`attrsForInput($attrs)`): `formatter`
+is chained (the consumer's runs first), `lazyFormatter` is held back (the
+refusal must run on input), camelCase `ariaDescribedby` is merged; `input`
+is a declared emit re-emitted for accepted input only.
 After a refusal the caret goes to the end (no selection API on number
 inputs). `toMinorUnits` snaps with `toPrecision(15)`. Pinned by
 `DXCurrencyInput-Decimals.test.ts`.
