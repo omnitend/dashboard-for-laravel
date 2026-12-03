@@ -366,6 +366,29 @@ chooses. If dropped, consumers wanting `bottom-end` pass `position`.
 
 ---
 
+### 12. `DAlert` is not a Tab stop by default
+
+| | |
+| --- | --- |
+| **Our API** | the alert's root has no `tabindex` unless the consumer passes one (`tabindex="-1"` to focus it from script, `"0"` to put it in the Tab order) |
+| **bvn API** | `BAlert` hard-codes `tabindex="0"` on its root, so every alert is a Tab stop |
+| **Shielded in** | `resources/js/components/base/DAlert.vue` (`:tabindex="null"` bound before `v-bind="$attrs"`, so a consumer's `tabindex` wins) |
+| **Applies to** | `DAlert` |
+| **Introduced** | issue #226 |
+
+**Why:** a static notice with nothing to press is not a control. With bvn's
+`tabindex="0"`, keyboard users landed on boxes of text between the controls
+(Tab went links, then two informational alerts, then the buttons inside the
+second). Focusable children (a close button, a link in the body) are
+unaffected. An alert that should take focus, such as an error moved to after
+a failed submit, takes `tabindex="-1"` and is focused from script. Pinned by
+`tests/components/DAlert.test.ts` ("DAlert tab order").
+
+**Convergence (future major):** drop the shield if bvn stops hard-coding the
+attribute. A consumer relying on the old Tab stop passes `tabindex="0"`.
+
+---
+
 ## Components that are NOT wrapped (raw bvn passthrough)
 
 These are exported directly as the underlying bvn component (not a `D*`
