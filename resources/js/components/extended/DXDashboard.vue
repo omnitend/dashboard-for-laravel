@@ -524,7 +524,15 @@ defineExpose({
 .dashboard-content {
   display: flex;
   flex-direction: column;
+  /* `clip`, not `hidden`: `hidden` made this the page's scroll container
+     (overflow-y computes to auto), so the window scrolled and no
+     `position: sticky` element in the page could stick (#227). `min-width:
+     0` does what `hidden` did as a side effect: a wide child cannot widen
+     this flex item, or the document, past the screen. `hidden` stays first
+     as the fallback where `clip` is unsupported (Safari < 16). */
   overflow-x: hidden;
+  overflow-x: clip;
+  min-width: 0;
 }
 
 .dashboard-main {

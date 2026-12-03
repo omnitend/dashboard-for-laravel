@@ -26,6 +26,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `position: sticky` works inside `DXDashboard`'s page (#227), e.g. a save
+  bar with `position: sticky; top: 0` over a long list. The content area
+  set `overflow-x: hidden`, which made it the page's scroll container, so
+  nothing inside could stick. It now uses `overflow-x: clip` with
+  `min-width: 0`, which still stops a wide child from making the page
+  scroll sideways. The navbar still scrolls away with the page: it was
+  declared sticky but never stuck, and is now `position: relative`, so
+  nothing changes for it.
 - A deliberately cased word in `itemName` keeps its casing: "ePOS
   favourite" titles as "New ePOS Favourite", not "New EPOS Favourite", and
   toasts read "ePOS favourite created successfully" (#267). A word counts as
