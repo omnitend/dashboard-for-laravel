@@ -678,31 +678,40 @@ or two equal reads of 0 pass before it begins. Pinned by
 An input event whose text has more places than `decimals` (trailing zeros
 don't count; an exponent is judged by value) is UNDONE through bvn's
 `formatter` prop, which hands back the last accepted text so bvn writes it
-into the element AND its own model copy. Restoring `element.value` from our
-`@input` alone is not enough: BFormInput keeps a local model (we pass
-`model-value` without a listener) and its re-render writes the refused text
-back. A per-event WeakMap verdict keeps the formatter and `handleInput`
-agreeing whichever runs first. Nothing is emitted, so the shown text ALWAYS
-equals the model: no invalid state, no custom validity. (The first design
-held refused text in an invalid state; a review found DXTable's modal Save,
-a reset to the same value and a hidden tab all tripped on it. Don't bring
-it back.) The message is a polite live region and the input group's LAST
-CHILD (one root, through the append slot; a fragment root made it a
-separate flex/grid item in the consumer's layout). While it is mounted the
-group has `has-validation` (Bootstrap's corner rules) and theme.scss lays
-it out as a two-row GRID, not flex-wrap (which breaks by max-content and
-dropped a long affix onto its own line); the amount's track is
-`minmax(calc(5.5rem - var(--bs-border-width)), 1fr)` so rects match the
-one-row layout exactly. It mounts empty at a refusal, is filled a frame
-later, clears on the next accepted input and unmounts on blur; a
-never-refused field renders its old markup, so the affix snapshot holds.
-Attrs are filtered in the render (`attrsForInput($attrs)`): `formatter`
-is chained (the consumer's runs first), `lazyFormatter` is held back (the
-refusal must run on input), camelCase `ariaDescribedby` is merged; `input`
-is a declared emit re-emitted for accepted input only.
-After a refusal the caret goes to the end (no selection API on number
-inputs). `toMinorUnits` snaps with `toPrecision(15)`. Pinned by
-`DXCurrencyInput-Decimals.test.ts`.
+into the element AND its own model copy (restoring `element.value` from our
+`@input` alone is not enough: BFormInput keeps a local model and its
+re-render writes the refused text back). The design relies on BFormInput's
+own input listener (the formatter) running before the fall-through ones; a
+per-event WeakMap verdict carries the decision to `handleInput`. Nothing is
+emitted, so the shown text ALWAYS equals the model: no invalid state, no
+custom validity. (The first design held refused text in an invalid state;
+DXTable's modal Save, a reset to the same value and a hidden tab all
+tripped on it. Don't bring it back.)
+
+The message is a polite live region and the input group's LAST CHILD (one
+root; a fragment root made it a separate flex/grid item in the consumer's
+layout). It mounts at the first refusal and then STAYS (empty, no height),
+with `has-validation` on the group, laid out as a GRID (`auto
+minmax(calc(5.5rem - var(--bs-border-width)), 1fr)` + `grid-auto-columns:
+auto`, message `1 / span 16`), not flex-wrap (which dropped a long affix
+onto its own line). It is NOT cleared on blur: a row removed between
+mousedown and mouseup lost the click on the button below. It clears on the
+next accepted input, the next focus and an outside model change; a
+repeated refusal toggles a trailing NBSP so it is re-announced; a
+generation token drops a stale queued fill. A never-refused field renders
+its old markup (the affix snapshot holds).
+
+The model watcher resyncs on any change that is not the echo of the
+field's own last emit, and on a `decimals`/`minorUnits` change, even while
+focused (#69 still holds: the user's "5.5" is not reformatted mid-edit);
+`lastAcceptedText` is the restore target. `""` with `validity.badInput` (a
+lone `-`, `1.5e`) is transient: nothing emitted, restored on blur; `""`
+without it is a genuine clear. Attrs are filtered in the render
+(`attrsForInput($attrs)`): `formatter` chained (consumer first),
+`lazyFormatter` held back, camelCase `ariaDescribedby` merged; `input` is a
+declared emit re-emitted for accepted input only. `toMinorUnits` snaps
+with `toPrecision(15)` (16-digit amounts and exponent text are #273).
+Pinned by `DXCurrencyInput-Decimals.test.ts`.
 
 DAutocomplete moves `aria-label`/`-labelledby`/`-describedby` onto its
 input by DOM writes (`role="combobox"` lookup, a MutationObserver for

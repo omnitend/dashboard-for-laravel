@@ -23,8 +23,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   a word. Now that keystroke or paste is undone, so the field keeps showing
   `5.00` and the value is unchanged, and a message under the field says
   why: "Use no more than 2 decimal places." ("Use a whole number." at
-  `decimals: 0`). It clears on the next accepted input or when the field
-  loses focus. Trailing zeros (`5.000`) are still accepted, and values set
+  `decimals: 0`). It clears on the next accepted amount, the next time the
+  field gets focus, or when a new value arrives from outside. Trailing zeros (`5.000`) are still accepted, and values set
   in code display as before. While the message shows it is part of the
   field itself, so neighbouring fields do not move. An `@input` listener on
   the field now hears accepted input only, and a `lazy-formatter` passed
@@ -55,6 +55,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `1234567890123`.
 - DXCurrencyInput merges an `ariaDescribedby` passed in camelCase (through
   `inputProps`, say) with its own message id, as it does `aria-describedby`.
+- DXCurrencyInput no longer treats an unfinished negative (a lone `-`) as
+  clearing the field, and a new value set from outside now shows even while
+  the field has focus.
 - `DAlert` is no longer a stop for the Tab key (#226). bootstrap-vue-next
   puts `tabindex="0"` on every alert, so keyboard users landed on boxes of
   text between the controls; an alert now has no `tabindex` unless you
