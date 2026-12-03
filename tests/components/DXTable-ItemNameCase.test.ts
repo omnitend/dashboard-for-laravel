@@ -69,6 +69,34 @@ describe('DXTable item-name casing', () => {
     expect(modalTitle()).toBe('Edit Booking Period');
   });
 
+  it('keeps a deliberately cased name in the button, the modal and the toast (#267)', async () => {
+    vi.spyOn(window, 'fetch').mockResolvedValue(
+      new Response(JSON.stringify({ data: { id: 2, name: 'Dinner' } }), {
+        status: 201,
+        headers: { 'Content-Type': 'application/json' },
+      }),
+    );
+    const screen = renderTable({ itemName: 'ePOS favourite' });
+    await flush();
+    const button = headerNewButton(screen.container);
+    expect(button?.textContent?.trim()).toBe('New ePOS Favourite');
+
+    button!.click();
+    await wait(80);
+    expect(modalTitle()).toBe('New ePOS Favourite');
+    const create = Array.from(document.querySelectorAll<HTMLButtonElement>('.modal button')).find(
+      (candidate) => candidate.textContent?.trim() === 'Create ePOS Favourite',
+    );
+    expect(create).toBeTruthy();
+    create!.click();
+
+    await expect
+      .poll(() => Array.from(document.querySelectorAll('.toast')).map((toast) => toast.textContent ?? '').join('|'), {
+        timeout: 4000,
+      })
+      .toContain('ePOS favourite created successfully');
+  });
+
   it('starts the success toast with a capital, keeping the rest as written', async () => {
     vi.spyOn(window, 'fetch').mockResolvedValue(
       new Response(JSON.stringify({ data: { id: 2, name: 'Dinner' } }), {
@@ -112,5 +140,37 @@ describe('titleCaseItemName / capitaliseFirst', () => {
   it('capitalises only the first character', () => {
     expect(capitaliseFirst('booking period created')).toBe('Booking period created');
     expect(capitaliseFirst('')).toBe('');
+  });
+
+  // #267: a word with a capital after its first letter is deliberately cased.
+  it('leaves deliberately cased words as written', () => {
+    expect(titleCaseItemName('ePOS favourite')).toBe('ePOS Favourite');
+    expect(titleCaseItemName('iPad stand')).toBe('iPad Stand');
+    expect(titleCaseItemName('order via eBay')).toBe('Order Via eBay');
+    // Chosen behaviour: camelCase reads the same as eBay and is kept.
+    expect(titleCaseItemName('lineItem')).toBe('lineItem');
+    expect(titleCaseItemName('a la carte item')).toBe('A La Carte Item');
+    expect(titleCaseItemName('x-ray')).toBe('X-ray');
+    expect(capitaliseFirst('ePOS favourite created successfully')).toBe(
+      'ePOS favourite created successfully',
+    );
+    expect(capitaliseFirst('a booking created')).toBe('A booking created');
+  });
+
+  // Review of #269: only the leading run of letters decides. A capital
+  // after a hyphen is an acronym, not deliberate casing of the first word.
+  it('still capitalises a hyphenated prefix before an acronym', () => {
+    expect(titleCaseItemName('non-UK supplier')).toBe('Non-UK Supplier');
+    expect(titleCaseItemName('pre-VAT price')).toBe('Pre-VAT Price');
+    expect(titleCaseItemName("mcDonald's order")).toBe("mcDonald's Order");
+    expect(capitaliseFirst('non-UK supplier created successfully')).toBe(
+      'Non-UK supplier created successfully',
+    );
+  });
+
+  it('is exported from the package entry', async () => {
+    const entry = await import('../../resources/js/index');
+    expect(entry.titleCaseItemName).toBe(titleCaseItemName);
+    expect(entry.capitaliseFirst).toBe(capitaliseFirst);
   });
 });

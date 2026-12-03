@@ -372,6 +372,15 @@ a phone: a test of the rail's own defaults must set a desktop
 after Vite discovers it can fail with "reading 'ce'" from a stale dep
 optimisation; re-run).
 
+**Desktop default (#217):** with nothing stored under `storageKey`, the
+desktop sidebar starts OPEN for every DXDashboard, with or without
+`dashboardId`; `defaultSidebarHidden` flips that. This is `defaultHidden()`,
+so also the server's render; a stored value wins; phones always start
+closed. The docs site's global dashboard sets `default-sidebar-hidden`
+because its layout CSS hides `.dashboard-sidebar` unless `<html>` has
+`sidebar-visible`, which its pre-paint script adds only for a stored
+`'false'`. Pinned by `tests/components/DXDashboard.default-open.test.ts`.
+
 DModal is likewise full screen below `sm` by default (`fullscreen="sm"`),
 except `size="sm"`; an explicit `fullscreen` wins because `$attrs` fall
 through onto the root BModal after its own bindings.
@@ -663,6 +672,55 @@ or two equal reads of 0 pass before it begins. Pinned by
 `DXForm-ErrorSummary.test.ts`, `DXForm-ErrorReach.test.ts`,
 `DXForm-ErrorTab.test.ts`, `DXForm-TabState.test.ts`,
 `DXTable-ValidationSummary.test.ts`, `utils/formErrorTargets.test.ts`.
+
+### DXCurrencyInput decimals (#220)
+
+An input event whose text has more places than `decimals` (trailing zeros
+don't count; an exponent is judged by value) is UNDONE through bvn's
+`formatter` prop, which hands back the last accepted text so bvn writes it
+into the element AND its own model copy (restoring `element.value` from our
+`@input` alone is not enough: BFormInput keeps a local model and its
+re-render writes the refused text back). The design relies on BFormInput's
+own input listener (the formatter) running before the fall-through ones; a
+per-event WeakMap verdict carries the decision to `handleInput`. Nothing is
+emitted, so the shown text ALWAYS equals the model: no invalid state, no
+custom validity. (The first design held refused text in an invalid state;
+DXTable's modal Save, a reset to the same value and a hidden tab all
+tripped on it. Don't bring it back.)
+
+The message is a polite live region and the input group's LAST CHILD (one
+root; a fragment root made it a separate flex/grid item in the consumer's
+layout). It mounts at the first refusal and then STAYS (empty, no height),
+with `has-validation` on the group, laid out as a GRID (`auto
+minmax(calc(5.5rem - var(--bs-border-width)), 1fr)` + `grid-auto-columns:
+auto`, message `1 / span 16`), not flex-wrap (which dropped a long affix
+onto its own line). It is NOT cleared on blur: a row removed between
+mousedown and mouseup lost the click on the button below. It clears on the
+next accepted input, the next focus and an outside model change; a
+repeated refusal toggles a trailing NBSP so it is re-announced; a
+generation token drops a stale queued fill. A never-refused field renders
+its old markup (the affix snapshot holds).
+
+The model watcher resyncs on any change that is not the echo of the
+field's own last emit, and on a `decimals`/`minorUnits` change, even while
+focused (#69 still holds: the user's "5.5" is not reformatted mid-edit);
+`lastAcceptedText` is the restore target. `""` with `validity.badInput` (a
+lone `-`, `1.5e`) is transient: nothing emitted, restored on blur; `""`
+without it is a genuine clear. Attrs are filtered in the render
+(`attrsForInput($attrs)`): `formatter` chained (consumer first),
+`lazyFormatter` held back, camelCase `ariaDescribedby` merged; `input` is a
+declared emit re-emitted for accepted input only. `toMinorUnits` snaps
+with `toPrecision(15)` (16-digit amounts and exponent text are #273).
+Pinned by `DXCurrencyInput-Decimals.test.ts`.
+
+DAutocomplete moves `aria-label`/`-labelledby`/`-describedby` onto its
+input by DOM writes (`role="combobox"` lookup, a MutationObserver for
+re-renders), because BAutocomplete leaves them on its root (#247); keep
+them out of the attrs passed to bvn. Known limit: they are written on
+mount, so server-rendered HTML has none until the client hydrates. The
+filter runs in the template (`attrsForBvn($attrs)`), never a computed: a
+computed over `Object.entries(attrs)` tracks nothing while attrs are
+empty.
 
 ### Field affixes: `append` / `prepend` (0.49.0)
 
@@ -1005,6 +1063,16 @@ browser's bold) in `--dx-table-header-color`. Pinned by
   exactly that). Pinned by `tests/components/DXDashboard.header.test.ts`,
   which also pins the one-row phone navbar (search `flex: 1 1 0`, 9rem floor,
   `kbd` hidden by the `dx-navbar-search` container query below 16rem).
+- **Sticky inside the page (#227)**: `.dashboard-content` is `overflow-x:
+  clip; min-width: 0` (after a `hidden` fallback for Safari < 16), never
+  `hidden` alone (that makes it the page's scroll container, so nothing
+  inside sticks; `min-width: 0` stops a wide child widening the document).
+  The NAVBAR SCROLLS AWAY on purpose (`position: relative`, decided
+  2026-12-02: sticky took a third of a small landscape phone when the
+  actions wrap). A sticky navbar would also need a page offset token,
+  `scroll-padding-top` on `html` for scroll-to-error/anchors, and a z-index
+  above `.sticky-top`: see the closed review rounds on #270. Pinned by
+  `tests/components/DXDashboard.sticky.test.ts`.
 - **Default horizontal label column is 45%** (`$dx-form-label-width` →
   `--dx-form-label-width`). With no `labelCols` from the form or field,
   DXField passes BFormGroup `labelColsSm: true` (a `col-sm`, so it stacks below
@@ -1110,6 +1178,20 @@ solid fill by reflex.
   magenta when off (a tint of the danger solid; the bare `.form-switch` thumb is
   the danger emphasis `#a3247f`, `$dx-switch-thumb-off`), with a neutral grey
   pill; `on-variant="neutral"` for mixed cases (#158, v0.31.0).
+- **Locked-on switches (#245)**: `.form-switch
+  .form-check-input:checked:disabled` is opacity 1; locked shows only as
+  the muted label (Bootstrap's `.form-check-label` dimming, plus
+  `.dx-switch-list-row--locked`, set by DXField's `isSwitchListRowMuted`,
+  for a switch-list row's label column; NOT `:has(:disabled)`, which also
+  matched a disabled control in the consumer's slot). Muted means DISABLED
+  only (field or option): readonly/plaintext lists lock the switch but keep
+  labels at full contrast, since half opacity fails AA on a display page. Test OPACITY:
+  computed `background-color` ignores it, so a colour-only check passes
+  with the bug present. Pinned by `switch-locked-on.test.ts`.
+- **Card caps (#241)**: `$card-cap-bg` is `var(--dx-card-cap-bg)`:
+  `#f6f8fd` on `:root, [data-bs-theme="light"]`, Bootstrap's
+  `rgba(var(--bs-body-color-rgb), .03)` on `[data-bs-theme="dark"]`.
+  Pinned by `card-cap-colour-mode.test.ts`.
 - **Status colours are soft** — badges and toasts use the soft tint; alerts
   the paler subtle step of it.
 - **Large FILLS use the vivid `solid-bg`, not the emphasis shade** (#154):
@@ -1365,7 +1447,7 @@ defineOptions({
   <BComponent v-bind="$attrs">
     <!-- Dynamically pass through all named slots with their props -->
     <template v-for="(_, name) in $slots" :key="name" #[name]="slotProps">
-      <slot :name="name" v-bind="slotProps" />
+      <slot :name="name" v-bind="slotProps ?? {}" />
     </template>
   </BComponent>
 </template>
@@ -1373,7 +1455,17 @@ defineOptions({
 
 **Key Points:**
 1. Use `#[name]="slotProps"` to capture slot props from the underlying component
-2. Use `v-bind="slotProps"` to forward those props to the parent slot
+2. Use `v-bind="slotProps ?? {}"` to forward those props to the parent slot
+   — keep the `?? {}`. bvn 1.x checks whether a slot has content by calling
+   it with NO argument (`isEmptySlot(slots.default)` in BFormCheckbox,
+   BFormRadio, BFormFile, BAvatar, BModal, BOffcanvas, BCard, BSpinner), so
+   `slotProps` is `undefined`; a bare `v-bind="slotProps"` hands `renderSlot`
+   `null` props, and Vue before 3.5.41 throws "Cannot read properties of null
+   (reading 'key')" and renders nothing. 0.49.0/0.49.1 broke every DXSwitch
+   in an app on Vue 3.5.38 this way. Our own suite runs a newer Vue that
+   tolerates `null`, so only the source guard in
+   `tests/components/forwarded-slot-without-props.test.ts` catches the bare
+   form (0.49.2).
 3. Add `inheritAttrs: false` to prevent double attribute binding
 4. This pattern is essential for components like dropdowns where the parent passes data via slot props
 
@@ -1414,7 +1506,7 @@ const sidebarSlots = computed(() => {
       :key="strippedName"
       #[strippedName]="slotProps"
     >
-      <slot :name="originalName" v-bind="slotProps" />
+      <slot :name="originalName" v-bind="slotProps ?? {}" />
     </template>
   </ChildComponent>
 </template>
@@ -1606,7 +1698,10 @@ Four things that cost real time and aren't derivable from the code:
   `.toast-container > :last-child > .toast`. It looks like a bvn bug (it
   happens on every bvn version). Pass `{ global: { stubs: { transition:
   false, 'transition-group': false } } }` as `render`'s second argument
-  (`tests/composables/useToast.test.ts`).
+  (`tests/composables/useToast.test.ts`). The same stub swallows
+  attributes on a component whose bvn root IS a `<Transition>` (BAlert): a
+  test of attributes falling through to the root needs `transition:
+  false` too, or it reads `<transition-stub>` (#226).
 
 **macOS hides Linux text layout.** CI's Linux Chromium rounds glyph
 advances per font size (text width grows in steps, not in proportion to the
@@ -1727,6 +1822,17 @@ script; see "Typefaces" under Styling Guidelines.
 Guarded by `tests/bundle/icon-font.test.ts`, because the failure mode is
 **silent** — re-inlining still works, it just quietly triples the CSS again.
 Don't "simplify" the build script away.
+
+### The UMD build must not reference `process` (#271)
+
+bootstrap-vue-next's console helper reads `process.env.NODE_ENV`, which
+throws in a page with no bundler. `umd-node-env.ts` (a Vite plugin used
+by both configs) replaces it with `"production"` in UMD output only and
+fails the build if any other `process.env` read remains there. Do not
+move this to Vite's `define`: that would also rewrite the ES build, which
+bundlers consume and resolve against the consumer's own mode. Pinned by
+`tests/bundle/umd-script-tag.test.ts`, which loads the UMD in an iframe
+with no `process` global and mounts a DButton.
 
 ### Tree-Shaking Icons
 

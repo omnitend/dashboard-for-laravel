@@ -7,6 +7,131 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.50.0] - 2026-12-03
+
+### Changed
+
+- **DXDashboard: the desktop sidebar now starts open on a first visit for
+  every dashboard** (#217). Before, a dashboard without `dashboardId`
+  started with its sidebar hidden until the user opened it. A preference
+  the user has already saved under `storageKey` still wins, phones still
+  start with the menu closed, and server-rendered pages hydrate in the new
+  default state. To keep the old hidden default, add the new
+  `default-sidebar-hidden` prop. If you copied the docs' pre-paint script,
+  change its check to `hidden !== 'true'`, or set the prop.
+- **DXCurrencyInput (and `currency` fields) refuse extra decimal places as
+  they are typed, instead of rounding them** (#220). Typing or pasting
+  `5.005` at the default 2 decimals used to store a rounded amount without
+  a word. Now that keystroke or paste is undone, so the field keeps showing
+  `5.00` and the value is unchanged, and a message under the field says
+  why: "Use no more than 2 decimal places." ("Use a whole number." at
+  `decimals: 0`). It clears on the next accepted amount, the next time the
+  field gets focus, or when a new value arrives from outside. Trailing zeros (`5.000`) are still accepted, and values set
+  in code display as before. While the message shows it is part of the
+  field itself, so neighbouring fields do not move. An `@input` listener on
+  the field now hears accepted input only, and a `lazy-formatter` passed
+  through `inputProps` runs on every keystroke.
+- bootstrap-vue-next 1.2.4 → 1.2.5 (#264). Its only change is that it no
+  longer pre-bundles reka-ui, @vueuse/core, focus-trap and @floating-ui, so
+  our build now bundles them from their packages. External imports are
+  unchanged (`vue`, `@inertiajs/vue3`); `dist/dashboard-for-laravel.js` is
+  about 8 KB larger gzipped (UMD about 4 KB). bvn's pins install two
+  `@vueuse/core` versions, but tree-shaking leaves almost nothing of the
+  second (forcing one saved 14 bytes), so there is no override. No API
+  change.
+
+### Added
+
+- `titleCaseItemName` and `capitaliseFirst` are exported: the casing
+  DXTable applies to `itemName` in its titles, buttons and toasts, for apps
+  that draw their own matching button or title (#267).
+- DXDashboard `defaultSidebarHidden` (boolean, default `false`): start the
+  desktop sidebar hidden on a first visit (#217).
+- `--dx-card-cap-bg`: the card header and footer background, per colour
+  mode (#241).
+
+### Fixed
+
+- DXCurrencyInput with `minorUnits` stored amounts of 13 or more digits
+  wrongly: `12345678901.23` became `1234567890120` pence. It is now
+  `1234567890123`.
+- DXCurrencyInput merges an `ariaDescribedby` passed in camelCase (through
+  `inputProps`, say) with its own message id, as it does `aria-describedby`.
+- DXCurrencyInput no longer treats an unfinished negative (a lone `-`) as
+  clearing the field, and a new value set from outside now shows even while
+  the field has focus.
+- `DAlert` is no longer a stop for the Tab key (#226). bootstrap-vue-next
+  puts `tabindex="0"` on every alert, so keyboard users landed on boxes of
+  text between the controls; an alert now has no `tabindex` unless you
+  give it one. To focus an alert from script (an error shown after a
+  failed submit, say), pass `tabindex="-1"`.
+- `DAutocomplete` puts `aria-label`, `aria-labelledby` and
+  `aria-describedby` on its text input, where screen readers read them
+  (#247). They landed on an outer wrapper, so a picker with only a
+  placeholder had no accessible name; an unlabelled picker no longer needs
+  a hidden `<label for>`.
+- A switch that is on but disabled (a switch-list option fixed by other
+  data, say) keeps its full "on" colour instead of fading to a look that
+  read as off (#245), for every switch style. An off, disabled switch is
+  still faded. A locked switch is shown by its muted label; a switch-list
+  row's option label is now muted too when the field or the option is
+  disabled (a readonly or plaintext switch-list keeps its labels at full
+  contrast).
+- Card headers and footers are readable in dark mode (#241). Their pale
+  tint was a fixed colour, so it stayed pale behind pale dark-mode text.
+  Under `data-bs-theme="dark"` (on the page or any container) they now use
+  Bootstrap's own dark card header shade; light mode is unchanged,
+  including a light section inside a dark page.
+- The UMD build (`dist/dashboard-for-laravel.umd.cjs`) loads with a plain
+  `<script>` tag: it threw "process is not defined" (#271).
+  bootstrap-vue-next's `process.env.NODE_ENV` check is replaced with
+  `"production"` in the UMD outputs only; the ES build is unchanged, so
+  bundlers still apply your mode and bootstrap-vue-next's development
+  warnings still show.
+- `position: sticky` works inside `DXDashboard`'s page (#227), e.g. a save
+  bar with `position: sticky; top: 0` over a long list. The content area
+  set `overflow-x: hidden`, which made it the page's scroll container, so
+  nothing inside could stick. It now uses `overflow-x: clip` with
+  `min-width: 0`, which still stops a wide child from making the page
+  scroll sideways. The navbar still scrolls away with the page: it was
+  declared sticky but never stuck, and is now `position: relative`, so
+  nothing changes for it.
+- A deliberately cased word in `itemName` keeps its casing: "ePOS
+  favourite" titles as "New ePOS Favourite", not "New EPOS Favourite", and
+  toasts read "ePOS favourite created successfully" (#267). A word counts as
+  deliberately cased when its leading letters have a capital after the
+  first one, so "non-UK supplier" still reads "Non-UK Supplier". A
+  camelCase name ("lineItem") counts too and is no longer capitalised
+  ("New lineItem"); write item names as words.
+
+## [0.49.3] - 2026-11-27
+
+### Changed
+
+- `DXStatCard`'s title is no longer forced into tracked capitals: it shows
+  as you write it, at 0.875rem, weight 600, in the body colour (it was
+  0.8125rem, uppercase, letter-spaced, in the secondary colour). Write
+  titles in the case you want them shown, e.g. "Revenue this week".
+
+## [0.49.2] - 2026-11-23
+
+### Fixed
+
+- `DFormCheckbox` renders again on Vue older than 3.5.41. On 0.49.0 and
+  0.49.1 a checkbox with label content threw "Cannot read properties of
+  null (reading 'key')" and rendered nothing, which broke every `DXSwitch`
+  (its on/off text is label content), every `DXField` of type `switch` or
+  `checkbox`, and any `<d-form-checkbox>` with a label. On those Vue
+  versions the same error also hit `DFormRadio`'s label, `DFormFile`'s
+  `label` and `placeholder` slots, `DAvatar`'s default and `badge` slots,
+  `DModal`'s `header-close` slot and `DOffcanvas`'s `header-close` and
+  `footer` slots. bootstrap-vue-next 1.x checks whether a slot has content
+  by calling it with no argument, and our wrappers passed that missing
+  argument on to Vue as `null` slot props, which Vue before 3.5.41 cannot
+  handle. Every wrapper now forwards an empty object instead. Nothing to
+  change in your app: upgrade. Apps on Vue 3.5.41 or later were not
+  affected.
+
 ## [0.49.1] - 2026-11-23
 
 ### Fixed

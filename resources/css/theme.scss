@@ -169,7 +169,13 @@ $card-box-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.1),
   0 1px 2px 0 rgba(0, 0, 0, 0.06);
 // A quiet blue-tinted cap (legacy Omni Tend's card header) so a card's title
 // reads as a band above its body rather than floating on the same white.
-$card-cap-bg: #f6f8fd;
+// Published as the token `--dx-card-cap-bg` (#241), declared per colour mode
+// further down: a fixed colour here stayed pale under `data-bs-theme="dark"`
+// while the header text went pale too. The dark value is Bootstrap's own
+// default cap (a 3% wash of the body colour over the card).
+$dx-card-cap-bg: #f6f8fd;
+$dx-card-cap-bg-dark: rgba(var(--bs-body-color-rgb), 0.03);
+$card-cap-bg: var(--dx-card-cap-bg);
 $card-spacer-y: 1.5rem; // 24px vertical padding
 $card-spacer-x: 1.5rem; // 24px horizontal padding
 
@@ -1030,6 +1036,18 @@ fieldset:disabled .b-form-file-control {
   --dx-form-file-drag-color: var(--bs-primary);
 }
 
+// Card header/footer cap (#241). `[data-bs-theme="light"]` as well as `:root`,
+// so a light section inside a dark page gets the light cap back; dark after
+// light, so `<html data-bs-theme="dark">` (both selectors match) is dark.
+:root,
+[data-bs-theme="light"] {
+  --dx-card-cap-bg: #{$dx-card-cap-bg};
+}
+
+[data-bs-theme="dark"] {
+  --dx-card-cap-bg: #{$dx-card-cap-bg-dark};
+}
+
 [data-bs-theme="dark"] {
   --dx-form-file-drag-color: var(--bs-emphasis-color);
 }
@@ -1854,6 +1872,46 @@ fieldset:disabled .input-group > .btn.dx-password-reveal {
   }
 }
 
+// DXCurrencyInput's refusal message (#220) is the group's LAST CHILD while it
+// is mounted (Bootstrap's `has-validation` shape, so the last control keeps
+// its corners). The group then becomes a two-row grid: the symbol, the amount
+// and any trailing items on row 1, the message across row 2. A grid,
+// not `flex-wrap: wrap`: flex breaks lines by each item's max-content width,
+// so in a narrow container a long affix would drop to a line of its own,
+// where the grid keeps the one-row sizing (the amount at least 5.5rem, the
+// affix's text wrapping). Bootstrap's `width: 1%` on the amount would be 1%
+// of its track here, so it is reset to `auto` and stretched (`width: 100%`
+// would ignore the joined -1px margin and lose a pixel). While the message is empty (it stays
+// mounted, as a live region, once a refusal has happened) row 2 has no height.
+.dx-currency-input.has-validation {
+  display: grid;
+  // The amount's track minimum is its 5.5rem less the joined -1px margin,
+  // which the track holds and flex overlapped: the same 5.5rem input.
+  grid-template-columns: auto minmax(calc(5.5rem - var(--bs-border-width)), 1fr);
+  // Trailing items take implicit columns. The message spans 16 from the
+  // first (`1 / -1` would end at the explicit grid, before the trailing
+  // items); empty auto columns take no width.
+  grid-auto-columns: auto;
+
+  > * {
+    grid-row: 1;
+  }
+
+  > .form-control {
+    justify-self: stretch;
+    width: auto;
+  }
+
+  > .dx-currency-input__message {
+    grid-row: 2;
+    grid-column: 1 / span 16;
+  }
+
+  > .dx-currency-input__message--empty {
+    margin-top: 0;
+  }
+}
+
 // A field's `prepend`/`append` unit (DXFieldAffixGroup): the same rule as the
 // currency input above, so a long unit wraps rather than crushing the value.
 .dx-field-affix {
@@ -2209,6 +2267,33 @@ $dx-switch-on-soft: map.get(map.get($dx-variants, "success"), "soft-bg"); // #c3
     border-color: #{$dx-switch-on};
     --bs-form-switch-bg: #{$dx-switch-thumb-white};
   }
+}
+
+// Locked ON (#245): Bootstrap dims every disabled `.form-check-input` to 50%,
+// which turns an ON track (green, or navy for `.switch-neutral`) into a pale
+// grey-green that reads as OFF. A checked + disabled switch keeps its
+// full-strength track, whatever the style (bare, neutral, DXSwitch's pill);
+// the lock is shown by the label, which Bootstrap already mutes for a disabled
+// `.form-check-input` (and the switch-list rule below mutes for a row).
+// Unchecked + disabled stays dimmed. Four classes' worth, so it beats
+// Bootstrap's `.form-check-input:disabled` and DXSwitch's scoped rules (which
+// set no opacity) without `!important`.
+.form-switch .form-check-input:checked:disabled {
+  opacity: 1;
+}
+
+// A switch-list row (DXField `switch-list`) names its option in the FormGroup's
+// label column, not in a `.form-check-label`, so Bootstrap's disabled label
+// dimming never reaches it. Mute it the same way, so a locked row (on or off)
+// reads like a disabled bare switch.
+// The label is `.col-form-label` (horizontal, or a `<legend>`) or
+// `.form-label`; labels inside the control column (a consumer's
+// `switch-list-item` content) are left alone. DXField sets the modifier
+// when the row's own switch is disabled: a `:has(:disabled)` also matched a
+// disabled control in the consumer's slot content.
+.dx-switch-list-row--locked
+  :is(.form-label, .col-form-label):not(.dx-switch-list-control *) {
+  opacity: $form-check-label-disabled-opacity;
 }
 
 // Neutral opt-out for mixed-semantics switches: restore Bootstrap's grey-off /

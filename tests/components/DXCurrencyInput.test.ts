@@ -130,24 +130,27 @@ describe('DXCurrencyInput minorUnits mode (#116)', () => {
     expect(model.value).toBe(2250);
   });
 
-  it('rounds half-unit boundaries decimal-safely, away from zero (Codex P1)', async () => {
-    // 1.005 * 100 is 100.4999… in binary floating point — a plain Math.round
-    // drops it to 100. With a custom half-unit step this is a legal input.
-    const { model, input } = mount({ minorUnits: true, step: '0.005' });
+  it('converts float-artefact products exactly, in both signs (Codex P1)', async () => {
+    // 1.005 * 1000 and 2.675 * 1000 are not whole numbers in binary floating
+    // point; a value with at most `decimals` places must still land exactly.
+    const { model, input } = mount({ minorUnits: true, decimals: 3 });
     await flush();
     await type(input(), '1.005');
-    expect(model.value).toBe(101);
-
-    // 2.675 * 100 = 267.4999… — the classic float-rounding example.
+    expect(model.value).toBe(1005);
     await type(input(), '2.675');
-    expect(model.value).toBe(268);
-
-    // Negative halves round away from zero symmetrically (not toward +∞,
-    // which yields -0 for -0.005).
-    await type(input(), '-0.005');
-    expect(model.value).toBe(-1);
+    expect(model.value).toBe(2675);
     await type(input(), '-1.005');
-    expect(model.value).toBe(-101);
+    expect(model.value).toBe(-1005);
+    await type(input(), '-0.001');
+    expect(model.value).toBe(-1);
+  });
+
+  it('refuses a half unit instead of rounding it, even with a finer custom step (#220)', async () => {
+    // Before #220 this was a legal input rounded away from zero (1.005 → 101).
+    const { model, input } = mount({ minorUnits: true, step: '0.005' }, 100);
+    await flush();
+    await type(input(), '1.005');
+    expect(model.value).toBe(100);
   });
 
   it('survives a hostile decimals prop instead of throwing (Codex P2)', async () => {

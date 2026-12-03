@@ -36,6 +36,7 @@ Complete dashboard layout component that combines sidebar navigation, top navbar
   { name: 'actionsOnMobile', type: "'wrap' | 'hide'", default: "'wrap'", description: 'What the navbar actions slot does below md: wrap moves it to its own full-width row, hide removes it (relocate actions into the page on phones). Forwarded to DXDashboardNavbar' },
   { name: 'sidebarVariant', type: "'light' | 'dark'", default: "'light'", description: 'Sidebar colour scheme, forwarded to DXDashboardSidebar as variant. light: white pane, tinted group-header pills, green active item, Poppins. dark: the navy rail. Rebrand either through the --dx-sidebar-* custom properties (theming guide)' },
   { name: 'storageKey', type: 'string', default: '\'dashboard-sidebar-hidden\'', description: 'LocalStorage key for sidebar state persistence. Desktop only: below 576px the menu always starts closed and its toggles are not saved' },
+  { name: 'defaultSidebarHidden', type: 'boolean', default: 'false', description: 'Start with the desktop sidebar hidden on a first visit, when nothing is stored under storageKey. By default it starts open. A stored preference wins either way, phones always start closed, and a server renders this state. Earlier versions started a dashboard without dashboardId hidden: set this to keep that' },
 ]} />
 
 ## Slots
@@ -378,6 +379,11 @@ reads as empty and the script falls back to 575.98px, the default theme's
 value, so with a custom breakpoint the first paint can be wrong (DXDashboard
 corrects it when it mounts).
 
+The script below follows the default, where a first visit shows the
+sidebar: it shows it unless the user hid it. With `default-sidebar-hidden`,
+show it only when the user opened it (`hidden === 'false'`), as this
+documentation site does.
+
 ```html
 <script is:inline>
   (function() {
@@ -388,7 +394,7 @@ corrects it when it mounts).
         .getPropertyValue('--dx-dashboard-phone-max-width')
         .trim() || '575.98px';
       const isPhone = window.matchMedia('(max-width: ' + phoneMaxWidth + ')').matches;
-      if (hidden === 'false' && !isPhone) {
+      if (hidden !== 'true' && !isPhone) {
         document.documentElement.classList.add('sidebar-visible');
       }
     } catch (e) {}

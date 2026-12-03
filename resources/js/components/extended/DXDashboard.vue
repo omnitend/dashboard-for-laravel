@@ -43,7 +43,7 @@
         -->
         <slot
           :name="originalName"
-          v-bind="slotProps"
+          v-bind="slotProps ?? {}"
           :toggleSidebar="toggleSidebar"
           :sidebarHidden="hidden"
         />
@@ -81,7 +81,7 @@
           -->
           <slot
             :name="originalName"
-            v-bind="slotProps"
+            v-bind="slotProps ?? {}"
             :toggleSidebar="toggleSidebar"
             :sidebarHidden="hidden"
           />
@@ -219,6 +219,16 @@ const props = withDefaults(defineProps<{
   storageKey?: string;
 
   /**
+   * Start with the desktop sidebar hidden on a first visit (nothing stored
+   * under `storageKey`). Off by default: the sidebar starts open. A stored
+   * preference wins either way, and on phones (below `sm`) the menu always
+   * starts closed. Also what a server renders, so a server-rendered page
+   * hydrates in this state. Earlier versions started a dashboard without
+   * `dashboardId` hidden; set this to keep that.
+   */
+  defaultSidebarHidden?: boolean;
+
+  /**
    * Unique ID for this dashboard instance (for nested dashboards)
    * Used to scope visibility state when multiple dashboards exist on same page
    * If not provided, uses global HTML class approach (for SSR compatibility)
@@ -233,6 +243,7 @@ const props = withDefaults(defineProps<{
   sidebarVariant: 'light',
   storageKey: 'dashboard-sidebar-hidden',
   dashboardId: '',
+  defaultSidebarHidden: false,
   contentMaxWidth: '1140px',
   searchAlign: 'start',
   actionsOnMobile: 'wrap',
@@ -317,9 +328,9 @@ const refreshPhoneQuery = (): void => {
   isPhone.value = phoneMediaQuery.matches;
 };
 
-// Default with nothing stored: hidden for global instances (docs), visible for
-// scoped instances (examples). Also what a server renders, having no storage.
-const defaultHidden = (): boolean => !props.dashboardId;
+// The desktop default with nothing stored: open unless `defaultSidebarHidden`.
+// Also what a server renders, having no storage.
+const defaultHidden = (): boolean => props.defaultSidebarHidden;
 
 // The remembered desktop preference, or the default when none is stored.
 const readDesktopHidden = (): boolean => {
@@ -524,7 +535,15 @@ defineExpose({
 .dashboard-content {
   display: flex;
   flex-direction: column;
+  /* `clip`, not `hidden`: `hidden` made this the page's scroll container
+     (overflow-y computes to auto), so the window scrolled and no
+     `position: sticky` element in the page could stick (#227). `min-width:
+     0` does what `hidden` did as a side effect: a wide child cannot widen
+     this flex item, or the document, past the screen. `hidden` stays first
+     as the fallback where `clip` is unsupported (Safari < 16). */
   overflow-x: hidden;
+  overflow-x: clip;
+  min-width: 0;
 }
 
 .dashboard-main {
