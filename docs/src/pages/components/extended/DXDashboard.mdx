@@ -36,6 +36,7 @@ Complete dashboard layout component that combines sidebar navigation, top navbar
   { name: 'actionsOnMobile', type: "'wrap' | 'hide'", default: "'wrap'", description: 'What the navbar actions slot does below md: wrap moves it to its own full-width row, hide removes it (relocate actions into the page on phones). Forwarded to DXDashboardNavbar' },
   { name: 'sidebarVariant', type: "'light' | 'dark'", default: "'light'", description: 'Sidebar colour scheme, forwarded to DXDashboardSidebar as variant. light: white pane, tinted group-header pills, green active item, Poppins. dark: the navy rail. Rebrand either through the --dx-sidebar-* custom properties (theming guide)' },
   { name: 'storageKey', type: 'string', default: '\'dashboard-sidebar-hidden\'', description: 'LocalStorage key for sidebar state persistence. Desktop only: below 576px the menu always starts closed and its toggles are not saved' },
+  { name: 'dashboardId', type: 'string', default: '-', description: 'Scopes this dashboard\'s sidebar state (an attribute on the layout instead of the global class on <html>), for more than one dashboard on a page. Without it the dashboard uses the global <html> class, which a pre-paint script can set before hydration' },
   { name: 'defaultSidebarHidden', type: 'boolean', default: 'false', description: 'Start with the desktop sidebar hidden on a first visit, when nothing is stored under storageKey. By default it starts open. A stored preference wins either way, phones always start closed, and a server renders this state. Earlier versions started a dashboard without dashboardId hidden: set this to keep that' },
 ]} />
 
@@ -364,7 +365,7 @@ This component requires CSS for sidebar visibility control. Add this to your glo
 }
 
 html.sidebar-visible .dashboard-sidebar {
-  display: block !important;
+  display: flex !important;
 }
 ```
 

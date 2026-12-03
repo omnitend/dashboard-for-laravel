@@ -7,6 +7,13 @@ items below were triaged in the same session and deliberately left out of it.
 
 ## Decided, ready to build (minor: both change defaults)
 
+**Both SHIPPED in 0.50.0 (2026-12-03, #272).** #217 as planned. #220 changed
+design during review: the first build (refused text held on screen in an
+invalid state, `setCustomValidity`) let DXTable's modal Save store the old
+amount, so a third decimal is now UNDONE as it is typed, with a message in the
+input group (CLAUDE.md "DXCurrencyInput decimals (#220)"). Remaining
+precision/two-owner items are #273.
+
 - **#217: desktop sidebar open on a first visit.** `defaultHidden` in
   DXDashboard is `!dashboardId`, chosen for the docs site. Decision: default
   to open for every instance; add a `defaultSidebarHidden` prop that the docs
