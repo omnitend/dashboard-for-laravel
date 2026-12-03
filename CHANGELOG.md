@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.50.0] - 2026-12-03
+
 ### Changed
 
 - **DXDashboard: the desktop sidebar now starts open on a first visit for
