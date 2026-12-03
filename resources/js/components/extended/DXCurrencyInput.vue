@@ -20,16 +20,16 @@
   slot takes arbitrary content (a unit picker, a button) and wins over the prop,
   the same prop-with-slot-fallback shape `DXFieldShell` uses for `hint`.
 
-  More decimal places than `decimals` allows are REFUSED, not rounded (#220):
-  typing "5.005" at 2 decimals leaves the model on its last valid value and
-  shows the theme's invalid state with "Use no more than 2 decimal places."
-  (an `.invalid-feedback` right after the group, tied to the input by
-  `aria-describedby`, plus `aria-invalid` and the native custom validity, so a
-  `<form>` without `novalidate` such as DXForm's will not submit). The typed
-  text is kept, on blur too, until the user fixes or clears it or a new value
-  arrives from outside. The message is emitted as `decimals-error` (string,
-  then `null` when fixed) and exposed as `decimalsError`. Only typing is
-  checked: a programmatic model value is displayed as given, padded.
+  More decimal places than `decimals` allows are REFUSED AS TYPED, never
+  rounded (#220): a keystroke or paste that would make "5.005" at 2 decimals
+  is undone (the text goes back to the last accepted text, "5.00"), nothing
+  is emitted, and a polite live message says why ("Use no more than 2
+  decimal places."; "Use a whole number." at 0). So the shown text always
+  equals the model, and there is never a refused value to block a save on.
+  The message clears on the next accepted input and on blur. The caret: a
+  number input has no selection API, so the browser puts it at the END of
+  the restored text (a digit typed mid-text and refused moves it there).
+  Only typing is checked: a programmatic model value is displayed padded.
 
   DXField's `currency` field type renders this leaf; it exists standalone so a
   money input outside a form (an inline table correction, a quick filter)
@@ -45,15 +45,17 @@
         <template #prepend>
             <span class="input-group-text">{{ currencySymbol }}</span>
         </template>
-        <!-- `state`/`aria-describedby` come AFTER `$attrs` so the refusal
-             (#220) can override them; without it they are `$attrs`' own
-             values, so the markup is what it was. -->
+        <!-- `formatter` and `aria-describedby` come AFTER the attrs: the
+             formatter is how a refused input is undone (#220), and the
+             described-by list is the consumer's plus the refusal message
+             while it shows (just the consumer's otherwise, so the markup is
+             unchanged). -->
         <DFormInput
             :model-value="displayValue"
             type="number"
             :step="step ?? defaultStep"
-            v-bind="$attrs"
-            :state="decimalsError ? false : $attrs.state"
+            v-bind="forwardedAttrs"
+            :formatter="refuseExtraDecimals"
             :aria-describedby="describedBy"
             @input="handleInput"
             @focus="handleFocus"
@@ -68,22 +70,26 @@
             </slot>
         </template>
     </DInputGroup>
-    <!-- The refusal message (#220). After the group, not inside it: the
-         theme keeps every input group on one line (`flex-wrap: nowrap`), so a
-         feedback inside would sit beside the amount. `d-block` because it is
-         not a sibling of the `.is-invalid` input, as Bootstrap documents for
-         feedback outside an input group. -->
+    <!-- Why a keystroke was refused (#220). After the group, not inside it:
+         the theme keeps every input group on one line (`flex-wrap: nowrap`),
+         so a message inside would sit beside the amount. A polite live
+         region, so a screen-reader user hears why the key did nothing. It is
+         rendered EMPTY at the first refusal and filled a frame later (a live
+         region inserted with its text can go unannounced), then stays, empty
+         and unstyled, until unmount; a field never refused renders nothing
+         extra. Styled as the theme's field feedback (`d-block`: there is no
+         `.is-invalid` sibling, the field's value itself is valid). -->
     <div
-        v-if="decimalsError"
-        :id="feedbackId"
-        class="invalid-feedback d-block"
-    >
-        {{ decimalsError }}
-    </div>
+        v-if="liveRegionMounted"
+        :id="messageId"
+        class="dx-currency-input__message"
+        :class="{ 'invalid-feedback d-block': refusalMessage }"
+        aria-live="polite"
+    >{{ refusalMessage }}</div>
 </template>
 
 <script setup lang="ts">
-import { computed, ref, useAttrs, useId, watch } from "vue";
+import { computed, nextTick, onBeforeUnmount, ref, useAttrs, useId, watch } from "vue";
 import DInputGroup from "../base/DInputGroup.vue";
 import DFormInput from "../base/DFormInput.vue";
 
@@ -97,7 +103,7 @@ interface Props {
     currencySymbol?: string;
     /** Minor-unit decimal places the display pads to (default 2; 0 for a
      *  currency with no minor unit, e.g. JPY), and the most a user may type:
-     *  more are refused with a message, the model unchanged (#220). */
+     *  an input with more is undone, with a message (#220). */
     decimals?: number;
     /** Model is stored in integer minor units (pence) but edited in major
      *  units (pounds). Scale is 10^decimals. */
@@ -121,13 +127,25 @@ const props = withDefaults(defineProps<Props>(), {
 
 const emit = defineEmits<{
     "update:modelValue": [value: number | null];
-    /** The refusal message when the typed text has more decimal places than
-     *  `decimals` allows (#220); `null` once it is fixed, cleared or replaced.
-     *  Fired only when the message changes. */
-    "decimals-error": [message: string | null];
 }>();
 
 const attrs = useAttrs();
+
+// The consumer's described-by ids, in either spelling (a kebab-case template
+// attribute or a camelCase `inputProps`/render-function key). The camelCase
+// key is dropped from what is forwarded, so it cannot reach the input as a
+// second, stale attribute beside the merged one.
+const consumerDescribedBy = computed(
+    () =>
+        (attrs["aria-describedby"] ?? attrs.ariaDescribedby) as
+            | string
+            | undefined,
+);
+const forwardedAttrs = computed(() => {
+    if (!("ariaDescribedby" in attrs)) return attrs;
+    const { ariaDescribedby: _dropped, ...rest } = attrs;
+    return rest;
+});
 
 // `decimals` is public input — clamp it to a supported non-negative integer
 // so a hostile value can't throw (`10 ** -1` scaling vs `toFixed(101)`
@@ -154,26 +172,41 @@ function format(value: number | null | undefined): string {
 const isFocused = ref(false);
 const displayValue = ref("");
 
-// The refusal (#220): set while the typed text has more decimal places than
-// `decimals` allows. The model is NOT written meanwhile, so it keeps its last
-// valid value; the text stays as typed so the user can see what to fix.
-const decimalsError = ref<string | null>(null);
-const feedbackId = useId();
-// The native input, for `setCustomValidity`. Captured from the first input
-// event: there is nothing to refuse before one.
-let inputElement: HTMLInputElement | null = null;
+// The refusal (#220): why the last input was undone, until the next accepted
+// input or blur. The live region holding it mounts at the first refusal.
+const refusalMessage = ref("");
+const liveRegionMounted = ref(false);
+const messageId = useId();
+let pendingAnnouncement: number | null = null;
 
-function setDecimalsError(message: string | null): void {
-    inputElement?.setCustomValidity(message ?? "");
-    if (decimalsError.value === message) return;
-    decimalsError.value = message;
-    emit("decimals-error", message);
+function showRefusal(message: string): void {
+    if (liveRegionMounted.value) {
+        refusalMessage.value = message;
+        return;
+    }
+    // First refusal: mount the region empty, fill it once it is in the page.
+    liveRegionMounted.value = true;
+    void nextTick(() => {
+        pendingAnnouncement = requestAnimationFrame(() => {
+            pendingAnnouncement = null;
+            refusalMessage.value = message;
+        });
+    });
 }
 
+function clearRefusal(): void {
+    if (pendingAnnouncement !== null) {
+        cancelAnimationFrame(pendingAnnouncement);
+        pendingAnnouncement = null;
+    }
+    refusalMessage.value = "";
+}
+
+onBeforeUnmount(clearRefusal);
+
 const describedBy = computed(() => {
-    const consumerIds = attrs["aria-describedby"] as string | undefined;
-    if (!decimalsError.value) return consumerIds;
-    return [consumerIds, feedbackId].filter(Boolean).join(" ");
+    if (!refusalMessage.value) return consumerDescribedBy.value;
+    return [consumerDescribedBy.value, messageId].filter(Boolean).join(" ");
 });
 
 function decimalsMessage(places: number): string {
@@ -200,51 +233,76 @@ watch(
     () => [props.modelValue, props.decimals, props.minorUnits] as const,
     () => {
         if (isFocused.value) return;
-        // A new value from outside (a form reset, a parent's correction)
-        // replaces refused text, so the refusal goes with it.
-        setDecimalsError(null);
         displayValue.value = format(props.modelValue);
     },
     { immediate: true },
 );
+
+// Each input event is judged ONCE, by whichever of the two readers sees it
+// first: bvn's `formatter` (which, given back the last accepted text, puts
+// that text into the input and its own model) or `handleInput` (which emits
+// the model). Their order is bvn's listener order, so neither may assume
+// the other has run: the first records the verdict here, against the raw
+// text it saw, and the second reads it.
+const refusedEvents = new WeakMap<Event, boolean>();
+
+function isRefused(raw: string, event: Event | undefined): boolean {
+    if (event && refusedEvents.has(event)) return refusedEvents.get(event)!;
+    const num = Number(raw);
+    const refused =
+        raw.trim() !== "" && Number.isFinite(num) && hasTooManyDecimals(raw, num);
+    if (event) refusedEvents.set(event, refused);
+    return refused;
+}
+
+// bvn's formatter hook: runs on input (and change) before bvn updates its
+// own model and the element. Returning the last accepted text undoes the
+// keystroke or paste in the element itself (bvn writes it back), so text
+// and model never diverge.
+function refuseExtraDecimals(value: string, event: Event): string {
+    if (event?.type !== "input") return value;
+    return isRefused(value, event) ? displayValue.value : value;
+}
 
 function handleFocus(): void {
     isFocused.value = true;
 }
 
 function handleInput(event: Event): void {
-    inputElement = event.target as HTMLInputElement;
-    const raw = inputElement.value;
+    const element = event.target as HTMLInputElement;
+    const raw = element.value;
+    if (isRefused(raw, event)) {
+        // Undone by the formatter; nothing to emit (#220). The element may
+        // still hold the refused text if this ran first: put it back here
+        // too, so the order of the two listeners cannot matter.
+        if (element.value !== displayValue.value) element.value = displayValue.value;
+        showRefusal(decimalsMessage(safeDecimals.value));
+        return;
+    }
+    clearRefusal();
     displayValue.value = raw;
     if (raw.trim() === "") {
-        setDecimalsError(null);
         emit("update:modelValue", null);
         return;
     }
     const num = Number(raw);
     if (!Number.isFinite(num)) {
-        setDecimalsError(null);
         emit("update:modelValue", null);
         return;
     }
-    if (hasTooManyDecimals(raw, num)) {
-        // Refuse: no emit, so the model keeps its last valid value (#220).
-        setDecimalsError(decimalsMessage(safeDecimals.value));
-        return;
-    }
-    setDecimalsError(null);
     emit("update:modelValue", props.minorUnits ? toMinorUnits(num) : num);
 }
 
 // Major units -> integer minor units, decimal-safely. Typed input reaching
 // here has at most `decimals` places (more are refused, #220), so the product
 // is a whole number up to float error: 19.99 * 100 is 1998.9999…, 1.15 * 100
-// is 114.99999…. The product is snapped back to its decimal value
-// (toPrecision) and rounded to the integer it stands for. Halves round AWAY
+// is 114.99999…. The product is snapped back to its decimal value with 15
+// significant digits (what a double holds exactly; 12 cut 12345678901.23 to
+// 1234567890120) and rounded to the integer it stands for. Halves round AWAY
 // FROM ZERO, the accounting convention, which only matters for a value with
 // more places than `decimals`, which typing can no longer produce.
 function toMinorUnits(major: number): number {
-    const scaled = Number((major * scale.value).toPrecision(12));
+    const scaled = Number((major * scale.value).toPrecision(15));
     const rounded = Math.sign(scaled) * Math.round(Math.abs(scaled));
     return rounded === 0 ? 0 : rounded; // normalise -0
 }
@@ -254,15 +312,7 @@ function toMinorUnits(major: number): number {
 // re-emit is needed (re-emitting would double-fire them).
 function handleBlur(): void {
     isFocused.value = false;
-    // Refused text stays (and its message with it): reverting it on blur
-    // would silently drop what the user typed (#220).
-    if (decimalsError.value) return;
+    clearRefusal();
     displayValue.value = format(props.modelValue);
 }
-
-defineExpose({
-    /** The refusal message while the typed text has more decimal places than
-     *  `decimals` allows, else `null` (#220). */
-    decimalsError,
-});
 </script>

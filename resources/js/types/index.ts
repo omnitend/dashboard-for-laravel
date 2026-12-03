@@ -177,8 +177,9 @@ export interface FieldDefinition {
      * pass 0 for a currency with no minor unit, e.g. JPY). The model stays a
      * plain number throughout; only the input's shown text is padded (`3.8` →
      * `3.80`). Typing is never reformatted mid-edit. It is also the most a
-     * user may type: more places are refused with a field message and the
-     * model keeps its last valid value, never rounded (#220).
+     * user may type: an input with more places is undone as it is typed
+     * (the text and the model keep the last accepted amount, a message says
+     * why), never rounded (#220).
      */
     decimals?: number;
 
