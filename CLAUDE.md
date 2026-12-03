@@ -687,9 +687,16 @@ restore (why #220 first had to undo through bvn's `formatter` with a
 per-event verdict). NOT a plain `<input>`: BFormInput registers its id with
 the surrounding BFormGroup, which is where the label's `for` and the group's
 state come from, and bvn does not export the key to do that ourselves.
-A consumer `formatter` runs in `handleInput`; `formatter`, `lazyFormatter`
-and `debounce*` are held back from bvn. Minor units come from the typed
-DIGITS (`parseDecimalText` + `toMinorUnits`), never float multiplication.
+A consumer `formatter` runs in `handleInput` (input events only; output a
+number input cannot hold is ignored); bvn gets INERT `formatter`
+(`keepAsTyped`), `lazy-formatter` and `debounce` bound after the attrs,
+because a value merely left out is filled from a BApp `defaults` entry
+(bvn's useDefaults checks only for `undefined`). Minor units come from the
+typed DIGITS (`parseDecimalText` + `toMinorUnits`), never float
+multiplication; places are counted by position arithmetic, never a string
+the size of the exponent (`1e-999999999` threw). A result past what a
+number holds is refused ("Use a smaller amount."); `1e400` itself is
+unparseable to Chrome (badInput), so it takes the transient path.
 Nothing is emitted for a refusal, so the shown text ALWAYS equals the
 model: no invalid state, no custom validity. (The first design held refused
 text in an invalid state; DXTable's modal Save, a reset to the same value and
