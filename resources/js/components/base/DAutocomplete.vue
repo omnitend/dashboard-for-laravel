@@ -396,10 +396,15 @@ const heldBackAttrKeys = new Set<string>([
   ...Object.values(INPUT_ARIA_ATTRIBUTES),
 ]);
 
-/** Every attr except the three moved onto the input, for BAutocomplete. */
-const bvnAttrs = computed(() =>
-  Object.fromEntries(Object.entries(attrs).filter(([key]) => !heldBackAttrKeys.has(key))),
-);
+/**
+ * Every attr except the three moved onto the input, for BAutocomplete.
+ * Called from the template with `$attrs`, never as a computed: a computed
+ * over `Object.entries(attrs)` tracks nothing while attrs are empty (the
+ * attrs proxy tracks reads, and an empty object has none), so an attr added
+ * later never reached BAutocomplete. The render always sees current attrs.
+ */
+const attrsForBvn = (allAttrs: Record<string, unknown>) =>
+  Object.fromEntries(Object.entries(allAttrs).filter(([key]) => !heldBackAttrKeys.has(key)));
 
 const inputAriaValues = computed(() => {
   const values = {} as Record<InputAriaAttribute, string | null>;
@@ -478,7 +483,7 @@ onBeforeUnmount(() => {
     @input="onUserInput"
   >
     <BAutocomplete
-      v-bind="bvnAttrs"
+      v-bind="attrsForBvn($attrs)"
       :search="boundSearch"
       :options="computedOptions"
       :filter-function="effectiveFilterFunction"

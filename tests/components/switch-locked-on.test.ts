@@ -112,6 +112,33 @@ describe('a checked, disabled switch keeps its ON look (#245)', () => {
       );
     });
 
+  it("switch-list: a disabled control in the consumer's slot does not mute an enabled row's label", async () => {
+    const { container } = await mounted(() => {
+      const form = useForm({ allergens: [1] });
+      return h(
+        DXField,
+        {
+          field: { key: 'allergens', type: 'switch-list', options: [{ value: 1, text: 'Celery' }] },
+          form,
+          layout: 'horizontal',
+        },
+        {
+          'switch-list-item': () =>
+            h('input', { type: 'checkbox', class: 'form-check-input consumer-locked', disabled: true }),
+        },
+      );
+    });
+    const row = container.querySelector('.dx-switch-list-row')!;
+    // Positive control: the slot's disabled control really is in the row.
+    expect((row.querySelector('.consumer-locked') as HTMLInputElement).disabled).toBe(true);
+    expect((row.querySelector('.form-switch input') as HTMLInputElement).disabled).toBe(false);
+    const optionLabel = Array.from(row.querySelectorAll<HTMLElement>('.form-label, .col-form-label')).find(
+      (element) => !element.closest('.dx-switch-list-control'),
+    )!;
+    expect(optionLabel.textContent).toContain('Celery');
+    expect(getComputedStyle(optionLabel).opacity).toBe('1');
+  });
+
   for (const layout of ['horizontal', 'vertical'] as const) {
     it(`switch-list (${layout}): a locked row's switch is full strength and its option label muted`, async () => {
       const { container } = await switchList(layout);

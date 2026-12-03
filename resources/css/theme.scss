@@ -2248,8 +2248,10 @@ $dx-switch-on-soft: map.get(map.get($dx-variants, "success"), "soft-bg"); // #c3
 // reads like a disabled bare switch.
 // The label is `.col-form-label` (horizontal, or a `<legend>`) or
 // `.form-label`; labels inside the control column (a consumer's
-// `switch-list-item` content) are left alone.
-.dx-switch-list-row:has(.form-check-input:disabled)
+// `switch-list-item` content) are left alone. DXField sets the modifier
+// when the row's own switch is disabled: a `:has(:disabled)` also matched a
+// disabled control in the consumer's slot content.
+.dx-switch-list-row--locked
   :is(.form-label, .col-form-label):not(.dx-switch-list-control *) {
   opacity: $form-check-label-disabled-opacity;
 }

@@ -1151,8 +1151,10 @@ solid fill by reflex.
   pill; `on-variant="neutral"` for mixed cases (#158, v0.31.0).
 - **Locked-on switches (#245)**: `.form-switch
   .form-check-input:checked:disabled` is opacity 1; locked shows only as
-  the muted label (Bootstrap's `.form-check-label` dimming, plus a `:has()`
-  rule on `.dx-switch-list-row` for its label column). Test OPACITY:
+  the muted label (Bootstrap's `.form-check-label` dimming, plus
+  `.dx-switch-list-row--locked`, set by DXField's `isSwitchListRowLocked`,
+  for a switch-list row's label column; NOT `:has(:disabled)`, which also
+  matched a disabled control in the consumer's slot). Test OPACITY:
   computed `background-color` ignores it, so a colour-only check passes
   with the bug present. Pinned by `switch-locked-on.test.ts`.
 - **Card caps (#241)**: `$card-cap-bg` is `var(--dx-card-cap-bg)`:

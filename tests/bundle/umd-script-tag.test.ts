@@ -120,7 +120,7 @@ describe('UMD outputs reference no process global (#271)', () => {
   ])('%s has no process.env', (_fileName, source) => {
     expect(source.length).toBeGreaterThan(1000);
     // A boolean, so a failure does not print the whole bundle.
-    const processEnvReferences = source.match(/\bprocess\s*\.\s*env\b/g) ?? [];
+    const processEnvReferences = source.match(/\bprocess\s*(?:\?\.|\.|\[)\s*['"]?env\b/g) ?? [];
     expect(processEnvReferences).toEqual([]);
   });
 });

@@ -95,6 +95,22 @@ describe('DAutocomplete: aria-label/labelledby/describedby reach the input (#247
     expect(probed?.parentElement?.classList.contains('d-autocomplete')).toBe(true);
   });
 
+  it('passes an attribute added after mount, when it started with none, on to bvn', async () => {
+    const locked = ref(false);
+    const screen = render({
+      render: () =>
+        h(BApp, {}, () => h(DAutocomplete, { options, ...(locked.value ? { disabled: true } : {}) })),
+    });
+    await wait(80);
+    const input = screen.container.querySelector('input[role="combobox"]') as HTMLInputElement;
+    expect(input.disabled).toBe(false);
+
+    locked.value = true;
+    await nextTick();
+    await wait(40);
+    expect(input.disabled).toBe(true);
+  });
+
   it('follows a reactive change, and removes the attribute when it is unset', async () => {
     const label = ref<string | undefined>('test-first');
     const screen = render({

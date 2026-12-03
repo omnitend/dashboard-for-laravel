@@ -2,7 +2,8 @@ import MagicString from 'magic-string';
 import type { Plugin } from 'vite';
 
 const NODE_ENV_REFERENCE = /\bprocess\.env\.NODE_ENV\b/g;
-const ANY_PROCESS_ENV_REFERENCE = /\bprocess\s*\.\s*env\b/;
+// Any way of reaching `process.env`: `.env`, `?.env`, `["env"]`.
+const ANY_PROCESS_ENV_REFERENCE = /\bprocess\s*(?:\?\.|\.|\[)\s*['"]?env\b/;
 
 /**
  * Replaces `process.env.NODE_ENV` with `"production"` in the UMD output only
