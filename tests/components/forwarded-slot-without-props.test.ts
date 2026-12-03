@@ -16,9 +16,10 @@
  * The rendering tests below go red only on a Vue older than 3.5.41; this
  * suite's own Vue (3.5.44) defaults `null` too, so on it they pass either way
  * and the source guard at the bottom is what fails on the unguarded pattern.
- * To see the rendering tests fail for the real reason, run this file with
- * `vue` aliased to a 3.5.38 install (`resolve.alias` in a copy of
- * vitest.config.ts): every one of them fails there without the fallback.
+ * `npm run test:vue-floor` (CI's vue-floor job, #266) runs them on the
+ * oldest Vue the peer range allows, 3.5.13, where they fail for the real
+ * reason without the fallback ("Cannot read properties of null (reading
+ * 'key')").
  */
 import { describe, it, expect } from 'vitest';
 import { render } from 'vitest-browser-vue';

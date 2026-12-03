@@ -44,6 +44,8 @@
     "pretest:headless": "npm run build:lib",
     "test:headless": "vitest --run --browser.headless",
     "test:linux": "bash scripts/test-linux.sh",
+    "pretest:vue-floor": "npm run build:lib",
+    "test:vue-floor": "vitest --run --browser.headless --config vitest.vue-floor.config.ts",
     "docs:dev": "astro dev",
     "docs:build": "npm run docs:generate:ai && astro build && node scripts/check-docs-base-links.mjs",
     "docs:preview": "astro preview",
@@ -109,6 +111,7 @@
     "vitest-browser-vue": "^2.0.0",
     "vue-chartjs": "^5.3.3",
     "vue-docgen-api": "^4.79.2",
+    "vue-floor": "npm:vue@3.5.13",
     "vue-tsc": "^2.2.12"
   },
   "keywords": [
