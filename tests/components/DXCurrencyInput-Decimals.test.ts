@@ -136,20 +136,24 @@ describe('DXCurrencyInput refuses extra decimal places as typed (#220)', () => {
     expectNoMessage(input(), message());
   });
 
-  it('blur clears the message and leaves text and model agreeing', async () => {
+  it('blur keeps the message (no layout change); the next focus clears it', async () => {
     const { model, input, message } = mount({}, 5);
     await flush();
     await paste(input(), '5.005');
     input().blur();
     await settle();
 
-    expectNoMessage(input(), message());
+    expectRefusal(input(), message(), 'Use no more than 2 decimal places.');
     expect(input().value).toBe('5.00');
     expect(model.value).toBe(5);
+
+    input().focus();
+    await settle();
+    expectNoMessage(input(), message());
   });
 
-  it('a reset to the same value after a refusal leaves nothing stuck', async () => {
-    const { model, input, message } = mount({}, 5);
+  it('a reset to the same value after a refusal leaves text and model agreeing', async () => {
+    const { model, input } = mount({}, 5);
     await flush();
     await paste(input(), '5.005');
     input().blur();
@@ -157,8 +161,19 @@ describe('DXCurrencyInput refuses extra decimal places as typed (#220)', () => {
     await settle();
 
     expect(input().value).toBe('5.00');
-    expectNoMessage(input(), message());
     expect(input().validity.valid).toBe(true);
+  });
+
+  it('an outside model change clears the message, even while focused', async () => {
+    const { model, input, message } = mount({}, 5);
+    await flush();
+    input().focus();
+    await paste(input(), '5.005');
+    expect(message()!.textContent!.trim()).not.toBe('');
+    model.value = 8;
+    await settle();
+    expectNoMessage(input(), message());
+    expect(input().value).toBe('8.00');
   });
 
   it('decimals: 0 refuses any fraction, and says so', async () => {
@@ -249,10 +264,13 @@ describe('DXCurrencyInput refuses extra decimal places as typed (#220)', () => {
   });
 
   it('does not touch a programmatic value with extra places (only typing is checked)', async () => {
-    const { input, message } = mount({}, 5.25);
+    const { model, emitted, input, message } = mount({}, 5.255);
     await flush();
-    expect(input().value).toBe('5.25');
+    // Displayed as before #220 (toFixed padding), not refused or rewritten.
+    expect(input().value).toBe((5.255).toFixed(2));
     expect(message()).toBeNull();
+    expect(model.value).toBe(5.255);
+    expect(emitted).toEqual([]);
   });
 
   it('plaintext and disabled inputs render no message', async () => {
@@ -418,10 +436,11 @@ describe('DXCurrencyInput refusal layout (#220 review)', () => {
     expect(group.classList.contains('has-validation')).toBe(true);
     expect(document.activeElement).toBe(input());
 
+    // Blur changes nothing about the layout (a click below must land).
     input().blur();
     await settle();
-    expect(group.classList.contains('has-validation')).toBe(false);
-    expect(message()).toBeNull();
+    expect(group.classList.contains('has-validation')).toBe(true);
+    expect(group.lastElementChild).toBe(message());
   });
 
   it('in a 3-column grid, a refusal in the first keeps the others in their cells and the corners rounded', async () => {
@@ -510,6 +529,227 @@ describe('DXCurrencyInput refusal layout (#220 review)', () => {
     expect(unitAfter.width).toBeCloseTo(unitBefore.width, 1);
     expect(unitAfter.top).toBeLessThan(input.getBoundingClientRect().bottom);
     expect(getComputedStyle(unitElement()).borderTopRightRadius).toBe(radiusBefore);
+    screen.unmount();
+  });
+});
+
+/** Mount with reactive props, for changes after mount. */
+function mountReactive(initialProps: Record<string, unknown>, initial: number | null) {
+  const props = ref<Record<string, unknown>>(initialProps);
+  const model = ref<number | null>(initial);
+  const emitted: Array<number | null> = [];
+  const screen = render({
+    render: () =>
+      h(BApp, {}, () =>
+        h(DXCurrencyInput, {
+          modelValue: model.value,
+          'onUpdate:modelValue': (value: number | null) => {
+            emitted.push(value);
+            model.value = value;
+          },
+          ...props.value,
+        }),
+      ),
+  });
+  const input = () => screen.container.querySelector('input') as HTMLInputElement;
+  const message = () =>
+    screen.container.querySelector('.dx-currency-input__message') as HTMLElement | null;
+  return { screen, props, model, emitted, input, message };
+}
+
+describe('DXCurrencyInput refusal: review round 3 (#220)', () => {
+  it('a click on a button below the field lands after a refusal', async () => {
+    let clicks = 0;
+    const model = ref<number | null>(5);
+    const screen = render({
+      render: () =>
+        h(BApp, {}, () => [
+          h(DXCurrencyInput, {
+            modelValue: model.value,
+            'onUpdate:modelValue': (value: number | null) => (model.value = value),
+          }),
+          h('button', { type: 'button', class: 'below', style: 'display:block;height:24px', onClick: () => clicks++ }, 'Save'),
+        ]),
+    });
+    await flush();
+    const input = screen.container.querySelector('input')!;
+    input.focus();
+    await paste(input, '5.005');
+    expect(screen.container.querySelector('.dx-currency-input__message')!.textContent!.trim()).not.toBe('');
+
+    await userEvent.click(screen.container.querySelector('button.below')!);
+    await settle();
+    expect(clicks).toBe(1);
+    expect(model.value).toBe(5);
+  });
+
+  it('an outside model change while focused replaces the text, and a later refusal restores IT', async () => {
+    const { model, input } = mount({}, 5);
+    await flush();
+    input().focus();
+    model.value = 10;
+    await settle();
+    expect(input().value).toBe('10.00');
+
+    await paste(input(), '10.005');
+    expect(input().value).toBe('10.00');
+    expect(model.value).toBe(10);
+  });
+
+  it("the field's own echo does not reformat typing ('5.5' stays '5.5')", async () => {
+    const { model, input } = mount({}, null);
+    await flush();
+    input().focus();
+    await userEvent.type(input(), '5.5');
+    await settle();
+    expect(model.value).toBe(5.5);
+    expect(input().value).toBe('5.5');
+  });
+
+  it('a decimals change while focused rescales the text and the limit', async () => {
+    const { props, model, input } = mountReactive({ minorUnits: true, decimals: 2 }, 500);
+    await flush();
+    input().focus();
+    expect(input().value).toBe('5.00');
+    props.value = { minorUnits: true, decimals: 0 };
+    await settle();
+    expect(input().value).toBe('500');
+
+    await paste(input(), '500.5');
+    expect(input().value).toBe('500');
+    expect(model.value).toBe(500);
+  });
+
+  it('a lone "-" is not a clear: no emit, and a refusal after it restores the last amount', async () => {
+    const { model, emitted, input, message } = mount({}, 5);
+    await flush();
+    input().focus();
+    await userEvent.keyboard('{ControlOrMeta>}a{/ControlOrMeta}');
+    await userEvent.keyboard('-');
+    await settle();
+    // What Chrome reports for "-": no value, and badInput.
+    expect(input().value).toBe('');
+    expect(input().validity.badInput).toBe(true);
+    expect(emitted).toEqual([]);
+    expect(model.value).toBe(5);
+
+    await paste(input(), '5.005');
+    expect(input().value).toBe('5.00');
+    expect(model.value).toBe(5);
+    expect(message()).not.toBeNull();
+  });
+
+  it('a lone "-" left on blur goes back to the amount', async () => {
+    const { model, input } = mount({}, 5);
+    await flush();
+    input().focus();
+    await userEvent.keyboard('{ControlOrMeta>}a{/ControlOrMeta}');
+    await userEvent.keyboard('-');
+    await settle();
+    input().blur();
+    await settle();
+    expect(input().validity.badInput).toBe(false);
+    expect(input().value).toBe('5.00');
+    expect(model.value).toBe(5);
+  });
+
+  it('"1.5e" then "-3" is transient, then refused (0.0015 has 4 places)', async () => {
+    const { model, emitted, input } = mount({}, null);
+    await flush();
+    input().focus();
+    await userEvent.type(input(), '1.5e');
+    await settle();
+    // Chrome: "1" → 1, "1." → 1, "1.5" → 1.5, "1.5e" → "" with badInput.
+    expect(input().validity.badInput).toBe(true);
+    expect(emitted).toEqual([1, 1, 1.5]);
+    await userEvent.type(input(), '-3');
+    await settle();
+    expect(model.value).toBe(1.5);
+    expect(input().value).toBe('1.5');
+  });
+
+  it('a genuine clear still emits null', async () => {
+    const { model, input } = mount({}, 5);
+    await flush();
+    await paste(input(), '');
+    expect(model.value).toBeNull();
+    expect(input().validity.badInput).toBe(false);
+  });
+
+  it('a second identical refusal in a row changes the live text, so it is re-announced', async () => {
+    const { input, message } = mount({}, null);
+    await flush();
+    input().focus();
+    await userEvent.type(input(), '5.005');
+    await settle();
+    const changes: string[] = [];
+    const observer = new MutationObserver(() => changes.push(message()!.textContent!));
+    observer.observe(message()!, { childList: true, characterData: true, subtree: true });
+    await userEvent.type(input(), '7');
+    await settle();
+    observer.disconnect();
+    expect(changes.length).toBeGreaterThan(0);
+    expect(message()!.textContent!.trim()).toBe('Use no more than 2 decimal places.');
+    // No collapse in between: the region never went empty.
+    expect(changes.every((text) => text.trim() !== '')).toBe(true);
+  });
+
+  it('a refusal cleared before its first frame does not come back', async () => {
+    const { input, message } = mount({}, 5);
+    await flush();
+    const element = input();
+    element.focus();
+    element.value = '5.005';
+    element.dispatchEvent(new Event('input', { bubbles: true }));
+    element.value = '5.01';
+    element.dispatchEvent(new Event('input', { bubbles: true }));
+    await settle();
+    await settle();
+    expectNoMessage(element, message());
+    expect(element.getAttribute('aria-describedby')).toBeNull();
+  });
+
+  it.each([
+    ['no trailing cells', 0],
+    ['one trailing cell', 1],
+    ['five trailing cells', 5],
+  ])('the message spans the whole group with %s', async (_name, count) => {
+    const model = ref<number | null>(5);
+    const screen = render({
+      render: () =>
+        h(BApp, {}, () =>
+          h('div', { style: 'width:700px' }, [
+            h(
+              DXCurrencyInput,
+              {
+                modelValue: model.value,
+                'onUpdate:modelValue': (value: number | null) => (model.value = value),
+              },
+              count === 0
+                ? undefined
+                : {
+                    append: () =>
+                      Array.from({ length: count }, (_, index) =>
+                        h('span', { class: 'input-group-text' }, `u${index}`),
+                      ),
+                  },
+            ),
+          ]),
+        ),
+    });
+    await flush();
+    const group = screen.container.querySelector('.dx-currency-input')!;
+    await paste(group.querySelector('input')!, '5.005');
+    const message = group.querySelector('.dx-currency-input__message')!;
+    const groupRect = group.getBoundingClientRect();
+    const messageRect = message.getBoundingClientRect();
+    expect(messageRect.left).toBeCloseTo(groupRect.left, 1);
+    expect(messageRect.width).toBeCloseTo(groupRect.width, 1);
+    // Every trailing cell is still on the amount's row.
+    const inputRect = group.querySelector('input')!.getBoundingClientRect();
+    for (const cell of Array.from(group.querySelectorAll('.input-group-text'))) {
+      expect(cell.getBoundingClientRect().top).toBeCloseTo(inputRect.top, 1);
+    }
     screen.unmount();
   });
 });

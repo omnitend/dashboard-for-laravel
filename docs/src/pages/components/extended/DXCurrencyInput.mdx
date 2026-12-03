@@ -49,14 +49,19 @@ decimal places." ("Use a whole number." at `decimals: 0`). So the text on
 screen always equals the model, and a save, a reset or a hidden tab never
 meets a value the field refused. The message is a polite live region tied to
 the input by `aria-describedby`, so a screen-reader user hears why the key did
-nothing; it clears on the next accepted input and on blur. Trailing zeros are
+nothing. It clears on the next accepted input, the next time the field gets
+focus, or when a new value arrives from outside, but not on blur, so a button
+below the field never moves under a click. Trailing zeros are
 fine (`5.000` is `5`). A number input has no selection API, so after a refused
 key the browser puts the caret at the end of the text. Only typing is checked:
 a value set in code with more places is shown padded as before.
 
 While the message is there it is the input group's last row, so the field
-stays one element in a grid or flex layout and its neighbours do not move;
-it goes when the field loses focus. An `@input` listener hears accepted input
+stays one element in a grid or flex layout and its neighbours do not move.
+A new value from outside, or a new `decimals` or `minorUnits`, replaces the
+text even while the field has focus; the field's own updates never reformat
+what is being typed. Text a number input cannot read yet (a lone `-`, `1.5e`)
+is not taken as clearing the field. An `@input` listener hears accepted input
 only, never a refused keystroke. A `formatter` passed through to the input
 runs first and the refusal judges its result; `lazyFormatter` is not passed
 on, because the refusal has to run as the user types.

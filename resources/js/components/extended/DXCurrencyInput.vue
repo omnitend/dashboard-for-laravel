@@ -26,7 +26,12 @@
   is emitted, and a polite live message says why ("Use no more than 2
   decimal places."; "Use a whole number." at 0). So the shown text always
   equals the model, and there is never a refused value to block a save on.
-  The message clears on the next accepted input and on blur. The caret: a
+  The message clears on the next accepted input, the next focus of the
+  field and an outside model change, not on blur (removing it there would
+  move what is below between mousedown and mouseup and lose the click). An
+  outside model change, or a new `decimals`/`minorUnits`, replaces the text
+  even while focused; the field's own echo does not. A number input's
+  transient "" for unparseable text ("-", "1.5e") is not a clear. The caret: a
   number input has no selection API, so the browser puts it at the END of
   the restored text (a digit typed mid-text and refused moves it there).
   Only typing is checked: a programmatic model value is displayed padded.
@@ -81,8 +86,9 @@
             <!-- Why a keystroke was refused (#220): a polite live region, so a
                  screen-reader user hears why the key did nothing. Mounted
                  EMPTY at a refusal and filled a frame later (a live region
-                 inserted with its text can go unannounced); unmounted on
-                 blur. The last child of the group: theme.scss lays the group
+                 inserted with its text can go unannounced); then it stays,
+                 empty when there is nothing to say (no height). The last
+                 child of the group: theme.scss lays the group
                  out on two rows while it is there (`.dx-currency-input.
                  has-validation`), the message spanning the second. Always
                  `.invalid-feedback` (the theme's feedback look, and the class
@@ -190,7 +196,9 @@ const defaultStep = computed(() => (1 / scale.value).toString());
 
 // Model (possibly minor units) -> the major-unit display string.
 function format(value: number | null | undefined): string {
-    if (value === null || value === undefined || (value as any) === "") return "";
+    // "" is not in the type but arrives in practice: DXField seeds an empty
+    // field's model with "" (pinned by DXField.test.ts, "empty seed value").
+    if (value === null || value === undefined || (value as unknown) === "") return "";
     const num = Number(value);
     if (!Number.isFinite(num)) return "";
     const major = props.minorUnits ? num / scale.value : num;
@@ -198,38 +206,63 @@ function format(value: number | null | undefined): string {
 }
 
 // The shown text tracks a local ref so typing is never reformatted mid-edit
-// (reactive reformatting would round "3." to "3.00" under the user's cursor);
-// it only resyncs from the model while the input isn't focused. See #69.
+// (reactive reformatting would round "3." to "3.00" under the user's cursor).
+// It resyncs from the model on blur, and on any model change that is not the
+// echo of this field's own last emit, focused or not; a change of `decimals`
+// or `minorUnits` always resyncs (#69, #220). It mirrors what bvn's
+// BFormInput holds, including "" for a transient unparseable state.
 const isFocused = ref(false);
 const displayValue = ref("");
+// The last text the field accepted (or was given from outside): what a
+// refused input is put back to. Unlike `displayValue` it never takes the
+// transient "" a number input reports for "-" or "1.5e" (#220).
+let lastAcceptedText = "";
+// The model value this field last emitted, to tell its echo from an outside
+// replacement. `undefined` = nothing emitted since the last resync.
+let lastEmitted: number | null | undefined;
 
-// The refusal (#220): why the last input was undone, until the next accepted
-// input or blur. The live region holding it mounts at the first refusal.
+function emitModel(value: number | null): void {
+    lastEmitted = value;
+    emit("update:modelValue", value);
+}
+
+// The refusal (#220): why the last input was undone. It clears on the next
+// accepted input, the next focus of the field, and an outside model change;
+// NOT on blur, so content below never moves while a click on it is in
+// flight. The live region holding it mounts at the first refusal and then
+// stays (empty, it takes no height).
 const refusalMessage = ref("");
 const liveRegionMounted = ref(false);
 const messageId = useId();
-let pendingAnnouncement: number | null = null;
+// Bumped by every clear and every new refusal: a fill queued for an older
+// generation is dropped, so a message cleared before its frame never comes
+// back (with an aria-describedby pointing at nothing).
+let announcementGeneration = 0;
 
 function showRefusal(message: string): void {
+    const generation = ++announcementGeneration;
     if (liveRegionMounted.value) {
-        refusalMessage.value = message;
+        // Same text again (a second refused key in a row): toggle a trailing
+        // no-break space so the region's text changes and is re-announced,
+        // without the row collapsing for a frame.
+        refusalMessage.value =
+            refusalMessage.value === message ? `${message}\u00A0` : message;
         return;
     }
-    // First refusal: mount the region empty, fill it once it is in the page.
+    // First refusal: mount the region empty, fill it once it is in the page
+    // (a live region inserted with its text can go unannounced).
     liveRegionMounted.value = true;
     void nextTick(() => {
-        pendingAnnouncement = requestAnimationFrame(() => {
-            pendingAnnouncement = null;
+        if (generation !== announcementGeneration) return;
+        requestAnimationFrame(() => {
+            if (generation !== announcementGeneration) return;
             refusalMessage.value = message;
         });
     });
 }
 
 function clearRefusal(): void {
-    if (pendingAnnouncement !== null) {
-        cancelAnimationFrame(pendingAnnouncement);
-        pendingAnnouncement = null;
-    }
+    announcementGeneration++;
     refusalMessage.value = "";
 }
 
@@ -257,27 +290,44 @@ function hasTooManyDecimals(raw: string, num: number): boolean {
 
 watch(
     () => [props.modelValue, props.decimals, props.minorUnits] as const,
-    () => {
-        if (isFocused.value) return;
-        displayValue.value = format(props.modelValue);
+    (current, previous) => {
+        const scaleChanged =
+            previous !== undefined &&
+            (current[1] !== previous[1] || current[2] !== previous[2]);
+        // The echo of this field's own emit while the user types: leave their
+        // text alone ("5.5" must not become "5.50" under the cursor).
+        if (isFocused.value && !scaleChanged && Object.is(current[0], lastEmitted)) {
+            return;
+        }
+        resyncFromModel();
+        clearRefusal();
     },
     { immediate: true },
 );
 
-// Each input event is judged ONCE, by whichever of the two readers sees it
-// first: bvn's `formatter` (which, given back the last accepted text, puts
-// that text into the input and its own model) or `handleInput` (which emits
-// the model). Their order is bvn's listener order, so neither may assume
-// the other has run: the first records the verdict here, against the raw
-// text it saw, and the second reads it.
+function resyncFromModel(): void {
+    displayValue.value = format(props.modelValue);
+    lastAcceptedText = displayValue.value;
+    lastEmitted = undefined;
+}
+
+// Each input event is judged ONCE, by bvn's `formatter` (below), which runs
+// first: BFormInput's own input listener is bound before the listeners that
+// fall through to it, ours included. Given back the last accepted text, bvn
+// puts that text into the element and its own model; `handleInput` then
+// reads the verdict here, since the element no longer holds the refused
+// text. (If bvn ever ran the listeners the other way round, `handleInput`
+// would judge the raw text itself, correctly, but nothing would undo it in
+// the element: the restore tests would go red.)
 const refusedEvents = new WeakMap<Event, boolean>();
 
-function isRefused(raw: string, event: Event | undefined): boolean {
-    if (event && refusedEvents.has(event)) return refusedEvents.get(event)!;
+function isRefused(raw: string, event: Event): boolean {
+    const known = refusedEvents.get(event);
+    if (known !== undefined) return known;
     const num = Number(raw);
     const refused =
         raw.trim() !== "" && Number.isFinite(num) && hasTooManyDecimals(raw, num);
-    if (event) refusedEvents.set(event, refused);
+    refusedEvents.set(event, refused);
     return refused;
 }
 
@@ -294,37 +344,41 @@ function refuseExtraDecimals(value: string, event: Event): string {
             ? String(consumerFormatter(value, event))
             : value;
     if (event?.type !== "input") return formatted;
-    return isRefused(formatted, event) ? displayValue.value : formatted;
+    return isRefused(formatted, event) ? lastAcceptedText : formatted;
 }
 
 function handleFocus(): void {
     isFocused.value = true;
+    clearRefusal();
 }
 
 function handleInput(event: Event): void {
     const element = event.target as HTMLInputElement;
     const raw = element.value;
     if (isRefused(raw, event)) {
-        // Undone by the formatter; nothing to emit (#220). The element may
-        // still hold the refused text if this ran first: put it back here
-        // too, so the order of the two listeners cannot matter.
-        if (element.value !== displayValue.value) element.value = displayValue.value;
+        // Undone by the formatter (the element and bvn hold the last
+        // accepted text again); nothing to emit (#220).
+        displayValue.value = lastAcceptedText;
         showRefusal(decimalsMessage(safeDecimals.value));
+        return;
+    }
+    if (raw === "" && element.validity.badInput) {
+        // A number input reports "" for text it cannot parse YET ("-",
+        // "1.5e"): not a clear. Emit nothing and keep the last accepted text
+        // for a later refusal; `displayValue` follows bvn, which took "".
+        displayValue.value = "";
         return;
     }
     clearRefusal();
     emit("input", event);
     displayValue.value = raw;
-    if (raw.trim() === "") {
-        emit("update:modelValue", null);
-        return;
-    }
+    lastAcceptedText = raw;
     const num = Number(raw);
-    if (!Number.isFinite(num)) {
-        emit("update:modelValue", null);
+    if (raw.trim() === "" || !Number.isFinite(num)) {
+        emitModel(null);
         return;
     }
-    emit("update:modelValue", props.minorUnits ? toMinorUnits(num) : num);
+    emitModel(props.minorUnits ? toMinorUnits(num) : num);
 }
 
 // Major units -> integer minor units, decimal-safely. Typed input reaching
@@ -345,11 +399,15 @@ function toMinorUnits(major: number): number {
 // the inner input by Vue alongside these internal handlers, so no re-emit is
 // needed (re-emitting would double-fire them). @input is the exception: it is
 // a declared emit, re-emitted by handleInput for accepted input only (#220).
-function handleBlur(): void {
+function handleBlur(event: FocusEvent): void {
     isFocused.value = false;
-    clearRefusal();
-    // Back to the group's one-row markup until the next refusal.
-    liveRegionMounted.value = false;
-    displayValue.value = format(props.modelValue);
+    // The refusal message stays: removing its row here would move whatever
+    // is below the field between mousedown and mouseup, losing the click
+    // that caused this blur.
+    resyncFromModel();
+    // Unparseable text ("-") left behind reads as "" to Vue, so a resync to
+    // "" would not replace it: clear it directly.
+    const element = event.target as HTMLInputElement;
+    if (element.validity.badInput) element.value = displayValue.value;
 }
 </script>
