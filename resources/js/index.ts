@@ -142,6 +142,9 @@ export {
     resolveErrorTargets,
     humaniseErrorKey,
 } from "./utils/formErrorTargets";
+// DXTable's itemName casing (#267), for apps that draw their own matching
+// buttons and titles.
+export { titleCaseItemName, capitaliseFirst } from "./utils/itemNameCase";
 
 // Types
 export type {

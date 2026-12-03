@@ -73,7 +73,7 @@
     }
   },
   "dependencies": {
-    "bootstrap-vue-next": "^1.2.4"
+    "bootstrap-vue-next": "^1.2.5"
   },
   "devDependencies": {
     "@astrojs/markdown-remark": "^7.3.8",
