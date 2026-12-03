@@ -1703,6 +1703,21 @@ Four things that cost real time and aren't derivable from the code:
   test of attributes falling through to the root needs `transition:
   false` too, or it reads `<transition-stub>` (#226).
 
+**The Vue floor run (#266).** `npm run test:vue-floor` runs the whole
+browser suite with `vue`, `vue/server-renderer` and the `@vue/*` runtime
+packages aliased to the `vue-floor` dev dependency (`npm:vue@3.5.13`, the
+oldest `^3.5.13` allows; pinned EXACT; npm writes a caret). The COMPILER
+stays the dev Vue, as it is for consumers of `dist`.
+`tests/unit/vue-runtime-version.test.ts` fails unless the page really runs
+the floor, so the run cannot silently become a second dev run. If the peer
+floor is raised, bump the alias with it. A fix for a runtime-version bug
+(0.49.2's `slotProps ?? {}`) should be watched going red HERE: with the bare
+`v-bind="slotProps"` back, the floor run fails 24 tests, the dev run only
+the source-pattern guard. A dependency that starts importing an `@vue/*`
+package not in the alias list would load a second Vue: check the floor
+cache (`node_modules/.vite-vue-floor`) holds one `version = "3.5.13"`.
+Build first, as with every local run.
+
 **macOS hides Linux text layout.** CI's Linux Chromium rounds glyph
 advances per font size (text width grows in steps, not in proportion to the
 size); macOS positions glyphs fractionally, and
