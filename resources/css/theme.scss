@@ -1872,6 +1872,42 @@ fieldset:disabled .input-group > .btn.dx-password-reveal {
   }
 }
 
+// DXCurrencyInput's refusal message (#220) is the group's LAST CHILD while it
+// is mounted (Bootstrap's `has-validation` shape, so the last control keeps
+// its corners). The group then becomes a two-row grid: the symbol, the amount
+// and up to four trailing items on row 1, the message across row 2. A grid,
+// not `flex-wrap: wrap`: flex breaks lines by each item's max-content width,
+// so in a narrow container a long affix would drop to a line of its own,
+// where the grid keeps the one-row sizing (the amount at least 5.5rem, the
+// affix's text wrapping). Bootstrap's `width: 1%` on the amount would be 1%
+// of its track here, so it is reset to `auto` and stretched (`width: 100%`
+// would ignore the joined -1px margin and lose a pixel). While the message is empty (it stays
+// mounted, as a live region, until blur) row 2 has no height.
+.dx-currency-input.has-validation {
+  display: grid;
+  // The amount's track minimum is its 5.5rem less the joined -1px margin,
+  // which the track holds and flex overlapped: the same 5.5rem input.
+  grid-template-columns: auto minmax(calc(5.5rem - var(--bs-border-width)), 1fr) repeat(4, auto);
+
+  > * {
+    grid-row: 1;
+  }
+
+  > .form-control {
+    justify-self: stretch;
+    width: auto;
+  }
+
+  > .dx-currency-input__message {
+    grid-row: 2;
+    grid-column: 1 / -1;
+  }
+
+  > .dx-currency-input__message--empty {
+    margin-top: 0;
+  }
+}
+
 // A field's `prepend`/`append` unit (DXFieldAffixGroup): the same rule as the
 // currency input above, so a long unit wraps rather than crushing the value.
 .dx-field-affix {

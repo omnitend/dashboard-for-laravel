@@ -41,51 +41,63 @@
 <template>
     <!-- `.dx-currency-input` (theme.scss) keeps the amount usable in a narrow
          container: a minimum width, and a long affix wraps instead. -->
-    <DInputGroup class="dx-currency-input">
+    <!-- One root, always (#220 review): the refusal message goes INSIDE the
+         group as its last child, Bootstrap's documented shape for feedback in
+         an input group (`has-validation` keeps the last control's corners).
+         `has-validation` is bound only while the message is mounted, so a
+         field never refused renders exactly the markup it always did. -->
+    <DInputGroup
+        class="dx-currency-input"
+        :class="{ 'has-validation': liveRegionMounted }"
+    >
         <template #prepend>
             <span class="input-group-text">{{ currencySymbol }}</span>
         </template>
         <!-- `formatter` and `aria-describedby` come AFTER the attrs: the
-             formatter is how a refused input is undone (#220), and the
-             described-by list is the consumer's plus the refusal message
-             while it shows (just the consumer's otherwise, so the markup is
-             unchanged). -->
+             formatter is how a refused input is undone (#220; it runs a
+             consumer's own formatter first), and the described-by list is
+             the consumer's plus the refusal message while it shows (just the
+             consumer's otherwise, so the markup is unchanged). Both are
+             computed from `$attrs` in the render, so a key added or removed
+             later is seen (`in` on the attrs proxy is not tracked). -->
         <DFormInput
             :model-value="displayValue"
             type="number"
             :step="step ?? defaultStep"
-            v-bind="forwardedAttrs"
+            v-bind="attrsForInput($attrs)"
             :formatter="refuseExtraDecimals"
-            :aria-describedby="describedBy"
+            :aria-describedby="describedByFor($attrs)"
             @input="handleInput"
             @focus="handleFocus"
             @blur="handleBlur"
         />
         <!-- Trailing affix. Conditional so an input with no unit renders the
              exact same markup as before (one prepend, no trailing cell). -->
-        <template v-if="append || $slots.append" #append>
+        <template v-if="append || $slots.append || liveRegionMounted" #append>
             <!-- @slot Trailing content after the input — arbitrary markup, overriding the `append` prop. -->
-            <slot name="append">
+            <slot v-if="append || $slots.append" name="append">
                 <span class="input-group-text">{{ append }}</span>
             </slot>
+            <!-- Why a keystroke was refused (#220): a polite live region, so a
+                 screen-reader user hears why the key did nothing. Mounted
+                 EMPTY at a refusal and filled a frame later (a live region
+                 inserted with its text can go unannounced); unmounted on
+                 blur. The last child of the group: theme.scss lays the group
+                 out on two rows while it is there (`.dx-currency-input.
+                 has-validation`), the message spanning the second. Always
+                 `.invalid-feedback` (the theme's feedback look, and the class
+                 Bootstrap's and the theme's input-group rules skip), always
+                 displayed (`d-block`: a hidden live region announces
+                 nothing). -->
+            <div
+                v-if="liveRegionMounted"
+                :id="messageId"
+                class="dx-currency-input__message invalid-feedback d-block"
+                :class="{ 'dx-currency-input__message--empty': !refusalMessage }"
+                aria-live="polite"
+            >{{ refusalMessage }}</div>
         </template>
     </DInputGroup>
-    <!-- Why a keystroke was refused (#220). After the group, not inside it:
-         the theme keeps every input group on one line (`flex-wrap: nowrap`),
-         so a message inside would sit beside the amount. A polite live
-         region, so a screen-reader user hears why the key did nothing. It is
-         rendered EMPTY at the first refusal and filled a frame later (a live
-         region inserted with its text can go unannounced), then stays, empty
-         and unstyled, until unmount; a field never refused renders nothing
-         extra. Styled as the theme's field feedback (`d-block`: there is no
-         `.is-invalid` sibling, the field's value itself is valid). -->
-    <div
-        v-if="liveRegionMounted"
-        :id="messageId"
-        class="dx-currency-input__message"
-        :class="{ 'invalid-feedback d-block': refusalMessage }"
-        aria-live="polite"
-    >{{ refusalMessage }}</div>
 </template>
 
 <script setup lang="ts">
@@ -127,25 +139,44 @@ const props = withDefaults(defineProps<Props>(), {
 
 const emit = defineEmits<{
     "update:modelValue": [value: number | null];
+    /** The native input event, for ACCEPTED input only: a keystroke or
+     *  paste refused for its decimal places (#220) is undone and not
+     *  re-emitted, so a listener never sees text the field did not take. */
+    input: [event: Event];
 }>();
 
 const attrs = useAttrs();
 
+// Attrs that must not reach DFormInput as given (#220):
+// - `formatter`: ours is bound instead and runs the consumer's first.
+// - `lazyFormatter`: bvn would then skip the formatter on input, and the
+//   refusal must run on input (a lazy consumer formatter runs eagerly).
+// - `ariaDescribedby`: merged with the kebab-case key into one list.
+const HELD_BACK_ATTRS = new Set([
+    "formatter",
+    "lazyFormatter",
+    "lazy-formatter",
+    "ariaDescribedby",
+]);
+
+function attrsForInput(source: Record<string, unknown>): Record<string, unknown> {
+    const forwarded: Record<string, unknown> = {};
+    for (const key of Object.keys(source)) {
+        if (!HELD_BACK_ATTRS.has(key)) forwarded[key] = source[key];
+    }
+    return forwarded;
+}
+
 // The consumer's described-by ids, in either spelling (a kebab-case template
-// attribute or a camelCase `inputProps`/render-function key). The camelCase
-// key is dropped from what is forwarded, so it cannot reach the input as a
-// second, stale attribute beside the merged one.
-const consumerDescribedBy = computed(
-    () =>
-        (attrs["aria-describedby"] ?? attrs.ariaDescribedby) as
-            | string
-            | undefined,
-);
-const forwardedAttrs = computed(() => {
-    if (!("ariaDescribedby" in attrs)) return attrs;
-    const { ariaDescribedby: _dropped, ...rest } = attrs;
-    return rest;
-});
+// attribute or a camelCase `inputProps`/render-function key), plus the
+// refusal message's while it shows.
+function describedByFor(source: Record<string, unknown>): string | undefined {
+    const consumerIds = (source["aria-describedby"] ?? source.ariaDescribedby) as
+        | string
+        | undefined;
+    if (!refusalMessage.value) return consumerIds;
+    return [consumerIds, messageId].filter(Boolean).join(" ");
+}
 
 // `decimals` is public input — clamp it to a supported non-negative integer
 // so a hostile value can't throw (`10 ** -1` scaling vs `toFixed(101)`
@@ -204,11 +235,6 @@ function clearRefusal(): void {
 
 onBeforeUnmount(clearRefusal);
 
-const describedBy = computed(() => {
-    if (!refusalMessage.value) return consumerDescribedBy.value;
-    return [consumerDescribedBy.value, messageId].filter(Boolean).join(" ");
-});
-
 function decimalsMessage(places: number): string {
     if (places === 0) return "Use a whole number.";
     return `Use no more than ${places} decimal ${places === 1 ? "place" : "places"}.`;
@@ -259,9 +285,16 @@ function isRefused(raw: string, event: Event | undefined): boolean {
 // own model and the element. Returning the last accepted text undoes the
 // keystroke or paste in the element itself (bvn writes it back), so text
 // and model never diverge.
+// A consumer's own `formatter` (through `inputProps`) runs first, and the
+// refusal judges its result.
 function refuseExtraDecimals(value: string, event: Event): string {
-    if (event?.type !== "input") return value;
-    return isRefused(value, event) ? displayValue.value : value;
+    const consumerFormatter = attrs.formatter;
+    const formatted =
+        typeof consumerFormatter === "function"
+            ? String(consumerFormatter(value, event))
+            : value;
+    if (event?.type !== "input") return formatted;
+    return isRefused(formatted, event) ? displayValue.value : formatted;
 }
 
 function handleFocus(): void {
@@ -280,6 +313,7 @@ function handleInput(event: Event): void {
         return;
     }
     clearRefusal();
+    emit("input", event);
     displayValue.value = raw;
     if (raw.trim() === "") {
         emit("update:modelValue", null);
@@ -307,12 +341,15 @@ function toMinorUnits(major: number): number {
     return rounded === 0 ? 0 : rounded; // normalise -0
 }
 
-// Consumer listeners (@blur, @focus, @input) arrive through `$attrs` and are
-// merged onto the inner input by Vue alongside these internal handlers, so no
-// re-emit is needed (re-emitting would double-fire them).
+// Consumer @blur/@focus listeners arrive through `$attrs` and are merged onto
+// the inner input by Vue alongside these internal handlers, so no re-emit is
+// needed (re-emitting would double-fire them). @input is the exception: it is
+// a declared emit, re-emitted by handleInput for accepted input only (#220).
 function handleBlur(): void {
     isFocused.value = false;
     clearRefusal();
+    // Back to the group's one-row markup until the next refusal.
+    liveRegionMounted.value = false;
     displayValue.value = format(props.modelValue);
 }
 </script>

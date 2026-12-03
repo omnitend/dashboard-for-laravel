@@ -340,3 +340,176 @@ describe('DXField / DXForm currency with too many decimal places (#220)', () => 
     expect(input.value).toBe('5.00');
   });
 });
+
+describe('DXCurrencyInput refusal: consumer attrs (#220 review)', () => {
+  it.each([['lazyFormatter'], ['lazy-formatter']])(
+    'a consumer %s cannot postpone the refusal to blur',
+    async (key) => {
+      const { model, input } = mount({ [key]: true }, 5);
+      await flush();
+      await paste(input(), '5.005');
+      expect(input().value).toBe('5.00');
+      expect(model.value).toBe(5);
+    },
+  );
+
+  it("runs a consumer's own formatter first, then refuses on its result", async () => {
+    const formatter = (value: string) => (value === '7' ? '7.5' : value === '3.1' ? '3.105' : value);
+    const { model, input } = mount({ formatter }, 5);
+    await flush();
+
+    // The consumer's formatter still applies...
+    await paste(input(), '7');
+    expect(input().value).toBe('7.5');
+    expect(model.value).toBe(7.5);
+
+    // ...and its output is what the refusal judges.
+    await paste(input(), '3.1');
+    expect(input().value).toBe('7.5');
+    expect(model.value).toBe(7.5);
+  });
+
+  it('re-emits input only for accepted input, so a listener never sees refused text', async () => {
+    const seen: string[] = [];
+    const { input } = mount(
+      { onInput: (event: Event) => seen.push((event.target as HTMLInputElement).value) },
+      5,
+    );
+    await flush();
+    await paste(input(), '5.005');
+    // Not even the restored text: the refused event is not passed on at all.
+    expect(seen).toEqual([]);
+    await paste(input(), '6.5');
+    expect(seen).toEqual(['6.5']);
+  });
+
+  it('picks up an ariaDescribedby added after mount, without a stray attribute', async () => {
+    const extra = ref<Record<string, unknown>>({});
+    const model = ref<number | null>(5);
+    const screen = render({
+      render: () =>
+        h(BApp, {}, () =>
+          h(DXCurrencyInput, {
+            modelValue: model.value,
+            'onUpdate:modelValue': (value: number | null) => (model.value = value),
+            ...extra.value,
+          }),
+        ),
+    });
+    await flush();
+    extra.value = { ariaDescribedby: 'later-help' };
+    await flush();
+    const input = screen.container.querySelector('input')!;
+    expect(input.getAttribute('aria-describedby')).toBe('later-help');
+    expect(input.hasAttribute('ariadescribedby')).toBe(false);
+  });
+});
+
+describe('DXCurrencyInput refusal layout (#220 review)', () => {
+  it("keeps one root: the message is the group's last child, and focus stays", async () => {
+    const { screen, input, message } = mount({ append: 'per case' }, 5);
+    await flush();
+    input().focus();
+    await paste(input(), '5.005');
+
+    const group = screen.container.querySelector('.dx-currency-input')!;
+    expect(message()!.parentElement).toBe(group);
+    expect(group.lastElementChild).toBe(message());
+    expect(group.classList.contains('has-validation')).toBe(true);
+    expect(document.activeElement).toBe(input());
+
+    input().blur();
+    await settle();
+    expect(group.classList.contains('has-validation')).toBe(false);
+    expect(message()).toBeNull();
+  });
+
+  it('in a 3-column grid, a refusal in the first keeps the others in their cells and the corners rounded', async () => {
+    const screen = render({
+      render: () =>
+        h(BApp, {}, () =>
+          h('div', { style: 'display:grid;grid-template-columns:repeat(3,1fr);gap:12px;width:900px' }, [
+            h(DXCurrencyInput, { modelValue: 5 }),
+            h(DXCurrencyInput, { modelValue: 6, append: 'each' }),
+            h(DXCurrencyInput, { modelValue: 7 }),
+          ]),
+        ),
+    });
+    await flush();
+    const groups = () =>
+      Array.from(screen.container.querySelectorAll('.dx-currency-input')) as HTMLElement[];
+    expect(groups().length).toBe(3);
+    const rects = () => groups().map((el) => el.getBoundingClientRect());
+    const firstInput = groups()[0].querySelector('input')!;
+    const lastCell = (group: HTMLElement) =>
+      Array.from(group.children)
+        .filter((el) => !el.classList.contains('dx-currency-input__message'))
+        .at(-1)!;
+    const rightRadii = (el: Element) => {
+      const style = getComputedStyle(el);
+      return [style.borderTopRightRadius, style.borderBottomRightRadius];
+    };
+    const before = rects();
+    const inputBefore = firstInput.getBoundingClientRect();
+    const radiiBefore = groups().map((group) => rightRadii(lastCell(group)));
+    expect(radiiBefore[0][0]).not.toBe('0px');
+
+    await paste(firstInput, '5.005');
+    const after = rects();
+    const message = groups()[0].querySelector('.dx-currency-input__message')!;
+    expect(message.textContent!.trim()).toBe('Use no more than 2 decimal places.');
+
+    // The other two did not move or resize; the first kept its width.
+    for (const index of [1, 2]) {
+      expect(after[index].left).toBeCloseTo(before[index].left, 1);
+      expect(after[index].top).toBeCloseTo(before[index].top, 1);
+      expect(after[index].width).toBeCloseTo(before[index].width, 1);
+    }
+    expect(after[0].left).toBeCloseTo(before[0].left, 1);
+    expect(after[0].width).toBeCloseTo(before[0].width, 1);
+    // The amount kept its box; the message sits under it, from the group's left edge.
+    const inputAfter = firstInput.getBoundingClientRect();
+    expect(inputAfter.left).toBeCloseTo(inputBefore.left, 1);
+    expect(inputAfter.width).toBeCloseTo(inputBefore.width, 1);
+    expect(inputAfter.top).toBeCloseTo(inputBefore.top, 1);
+    const messageRect = message.getBoundingClientRect();
+    expect(messageRect.top).toBeGreaterThanOrEqual(inputAfter.bottom - 0.5);
+    expect(messageRect.left).toBeCloseTo(after[0].left, 1);
+    // The last cell's right corners are still rounded.
+    expect(rightRadii(lastCell(groups()[0]))).toEqual(radiiBefore[0]);
+    screen.unmount();
+  });
+
+  it("in a narrow container the long affix stays on the amount's row after a refusal", async () => {
+    const model = ref<number | null>(12.5);
+    const screen = render({
+      render: () =>
+        h(BApp, {}, () =>
+          h('div', { style: 'width:220px' }, [
+            h(DXCurrencyInput, {
+              modelValue: model.value,
+              'onUpdate:modelValue': (value: number | null) => (model.value = value),
+              append: '10L Bag in Box',
+            }),
+          ]),
+        ),
+    });
+    await flush();
+    const group = screen.container.querySelector('.dx-currency-input')!;
+    const input = group.querySelector('input')!;
+    const unitElement = () => group.querySelectorAll('.input-group-text')[1];
+    const unitBefore = unitElement().getBoundingClientRect();
+    const radiusBefore = getComputedStyle(unitElement()).borderTopRightRadius;
+    expect(radiusBefore).not.toBe('0px');
+
+    await paste(input, '12.505');
+    expect(group.classList.contains('has-validation')).toBe(true);
+    const unitAfter = unitElement().getBoundingClientRect();
+    expect(unitAfter.top).toBeCloseTo(unitBefore.top, 1);
+    expect(unitAfter.left).toBeCloseTo(unitBefore.left, 1);
+    expect(unitAfter.width).toBeCloseTo(unitBefore.width, 1);
+    expect(unitAfter.top).toBeLessThan(input.getBoundingClientRect().bottom);
+    expect(getComputedStyle(unitElement()).borderTopRightRadius).toBe(radiusBefore);
+    screen.unmount();
+  });
+});

@@ -54,6 +54,13 @@ fine (`5.000` is `5`). A number input has no selection API, so after a refused
 key the browser puts the caret at the end of the text. Only typing is checked:
 a value set in code with more places is shown padded as before.
 
+While the message is there it is the input group's last row, so the field
+stays one element in a grid or flex layout and its neighbours do not move;
+it goes when the field loses focus. An `@input` listener hears accepted input
+only, never a refused keystroke. A `formatter` passed through to the input
+runs first and the refusal judges its result; `lazyFormatter` is not passed
+on, because the refusal has to run as the user types.
+
 ## Live Examples
 
 <ComponentExample
