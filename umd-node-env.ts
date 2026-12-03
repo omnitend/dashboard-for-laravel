@@ -41,7 +41,8 @@ export function umdNodeEnv(): Plugin {
       if (ANY_PROCESS_ENV_REFERENCE.test(rewritten)) {
         this.error(
           `${chunk.fileName}: a process.env reference other than NODE_ENV is left in the UMD output; ` +
-            'it would throw "process is not defined" in a browser (#271).',
+            'it would throw "process is not defined" in a browser (#271). The check is textual, ' +
+            'so the match may be inside a string or comment: read the match before changing the build.',
         );
       }
 

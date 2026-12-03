@@ -112,6 +112,33 @@ describe('a checked, disabled switch keeps its ON look (#245)', () => {
       );
     });
 
+  for (const mode of ['plaintext', 'readonly'] as const) {
+    it(`switch-list (${mode}): labels stay at full contrast; only disabled rows are muted`, async () => {
+      const { container } = await mounted(() => {
+        const form = useForm({ allergens: [1] });
+        return h(DXField, {
+          field: {
+            key: 'allergens',
+            type: 'switch-list',
+            [mode]: true,
+            options: [{ value: 1, text: 'Celery' }, { value: 2, text: 'Gluten', disabled: true }],
+          },
+          form,
+          layout: 'horizontal',
+        });
+      });
+      const rows = Array.from(container.querySelectorAll('.dx-switch-list-row'));
+      const optionLabel = (row: Element) =>
+        Array.from(row.querySelectorAll<HTMLElement>('.form-label, .col-form-label')).find(
+          (element) => !element.closest('.dx-switch-list-control'),
+        )!;
+      // Positive control: the switches really are locked.
+      expect((rows[0].querySelector('.form-switch input') as HTMLInputElement).disabled).toBe(true);
+      expect(getComputedStyle(optionLabel(rows[0])).opacity).toBe('1');
+      expect(getComputedStyle(optionLabel(rows[1])).opacity).toBe('0.5');
+    });
+  }
+
   it("switch-list: a disabled control in the consumer's slot does not mute an enabled row's label", async () => {
     const { container } = await mounted(() => {
       const form = useForm({ allergens: [1] });

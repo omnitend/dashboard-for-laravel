@@ -697,7 +697,11 @@ inputs). `toMinorUnits` snaps with `toPrecision(15)`. Pinned by
 DAutocomplete moves `aria-label`/`-labelledby`/`-describedby` onto its
 input by DOM writes (`role="combobox"` lookup, a MutationObserver for
 re-renders), because BAutocomplete leaves them on its root (#247); keep
-them out of the attrs passed to bvn.
+them out of the attrs passed to bvn. Known limit: they are written on
+mount, so server-rendered HTML has none until the client hydrates. The
+filter runs in the template (`attrsForBvn($attrs)`), never a computed: a
+computed over `Object.entries(attrs)` tracks nothing while attrs are
+empty.
 
 ### Field affixes: `append` / `prepend` (0.49.0)
 
@@ -1158,9 +1162,11 @@ solid fill by reflex.
 - **Locked-on switches (#245)**: `.form-switch
   .form-check-input:checked:disabled` is opacity 1; locked shows only as
   the muted label (Bootstrap's `.form-check-label` dimming, plus
-  `.dx-switch-list-row--locked`, set by DXField's `isSwitchListRowLocked`,
+  `.dx-switch-list-row--locked`, set by DXField's `isSwitchListRowMuted`,
   for a switch-list row's label column; NOT `:has(:disabled)`, which also
-  matched a disabled control in the consumer's slot). Test OPACITY:
+  matched a disabled control in the consumer's slot). Muted means DISABLED
+  only (field or option): readonly/plaintext lists lock the switch but keep
+  labels at full contrast, since half opacity fails AA on a display page. Test OPACITY:
   computed `background-color` ignores it, so a colour-only check passes
   with the bug present. Pinned by `switch-locked-on.test.ts`.
 - **Card caps (#241)**: `$card-cap-bg` is `var(--dx-card-cap-bg)`:

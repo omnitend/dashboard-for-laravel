@@ -170,7 +170,7 @@
                     v-for="option in resolvedOptions ?? []"
                     :key="String(option.value)"
                     class="dx-switch-list-row"
-                    :class="{ 'dx-switch-list-row--locked': isSwitchListRowLocked(option) }"
+                    :class="{ 'dx-switch-list-row--locked': isSwitchListRowMuted(option) }"
                 >
                     <DFormGroup
                         v-bind="switchListRowAttrs"
@@ -949,9 +949,17 @@ const isReadonly = computed(() => resolveMaybe(props.field.readonly) ?? false);
 // site — otherwise the "static text" is still editable.
 const isPlaintext = computed(() => resolveMaybe(props.field.plaintext) ?? false);
 
-/** A switch-list row whose own switch cannot be changed (#245: its label is muted). */
+/** A switch-list row whose own switch cannot be changed. */
 const isSwitchListRowLocked = (option: FieldOption): boolean =>
     isDisabled.value || isReadonly.value || isPlaintext.value || option.disabled === true;
+
+/**
+ * A row muted as unavailable (#245): only a disabled field or option. A
+ * readonly or plaintext list is for reading, so its labels stay at full
+ * contrast (half opacity is about 3.2:1, below AA).
+ */
+const isSwitchListRowMuted = (option: FieldOption): boolean =>
+    isDisabled.value || option.disabled === true;
 
 const passwordRevealed = ref(false);
 

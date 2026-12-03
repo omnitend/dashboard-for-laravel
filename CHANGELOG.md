@@ -68,8 +68,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   data, say) keeps its full "on" colour instead of fading to a look that
   read as off (#245), for every switch style. An off, disabled switch is
   still faded. A locked switch is shown by its muted label; a switch-list
-  row's option label is now muted too when its switch is disabled
-  (including a disabled or plaintext switch-list).
+  row's option label is now muted too when the field or the option is
+  disabled (a readonly or plaintext switch-list keeps its labels at full
+  contrast).
 - Card headers and footers are readable in dark mode (#241). Their pale
   tint was a fixed colour, so it stayed pale behind pale dark-mode text.
   Under `data-bs-theme="dark"` (on the page or any container) they now use
