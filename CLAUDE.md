@@ -675,18 +675,25 @@ or two equal reads of 0 pass before it begins. Pinned by
 
 ### DXCurrencyInput decimals (#220)
 
-An input event whose text has more places than `decimals` (trailing zeros
-don't count; an exponent is judged by value) is UNDONE through bvn's
-`formatter` prop, which hands back the last accepted text so bvn writes it
-into the element AND its own model copy (restoring `element.value` from our
-`@input` alone is not enough: BFormInput keeps a local model and its
-re-render writes the refused text back). The design relies on BFormInput's
-own input listener (the formatter) running before the fall-through ones; a
-per-event WeakMap verdict carries the decision to `handleInput`. Nothing is
-emitted, so the shown text ALWAYS equals the model: no invalid state, no
-custom validity. (The first design held refused text in an invalid state;
-DXTable's modal Save, a reset to the same value and a hidden tab all
-tripped on it. Don't bring it back.)
+BFormInput is driven CONTROLLED (#273): `model-value` plus an
+`update:model-value` listener (which does nothing), so Vue's useModel keeps
+no copy inside it and the input shows only `displayValue`, which only this
+component writes. `handleInput` judges every input (more places than
+`decimals`, trailing zeros not counted, an exponent applied to the digits):
+a refused one has the last accepted text written back into the element and
+nothing is emitted. Remove that listener and 20 of the currency tests fail:
+uncontrolled, bvn's own copy of the typed text was re-rendered over the
+restore (why #220 first had to undo through bvn's `formatter` with a
+per-event verdict). NOT a plain `<input>`: BFormInput registers its id with
+the surrounding BFormGroup, which is where the label's `for` and the group's
+state come from, and bvn does not export the key to do that ourselves.
+A consumer `formatter` runs in `handleInput`; `formatter`, `lazyFormatter`
+and `debounce*` are held back from bvn. Minor units come from the typed
+DIGITS (`parseDecimalText` + `toMinorUnits`), never float multiplication.
+Nothing is emitted for a refusal, so the shown text ALWAYS equals the
+model: no invalid state, no custom validity. (The first design held refused
+text in an invalid state; DXTable's modal Save, a reset to the same value and
+a hidden tab all tripped on it. Don't bring it back.)
 
 The message is a polite live region and the input group's LAST CHILD (one
 root; a fragment root made it a separate flex/grid item in the consumer's
@@ -707,11 +714,9 @@ focused (#69 still holds: the user's "5.5" is not reformatted mid-edit);
 `lastAcceptedText` is the restore target. `""` with `validity.badInput` (a
 lone `-`, `1.5e`) is transient: nothing emitted, restored on blur; `""`
 without it is a genuine clear. Attrs are filtered in the render
-(`attrsForInput($attrs)`): `formatter` chained (consumer first),
-`lazyFormatter` held back, camelCase `ariaDescribedby` merged; `input` is a
-declared emit re-emitted for accepted input only. `toMinorUnits` snaps
-with `toPrecision(15)` (16-digit amounts and exponent text are #273).
-Pinned by `DXCurrencyInput-Decimals.test.ts`.
+(`attrsForInput($attrs)`; camelCase `ariaDescribedby` merged); `input` is a
+declared emit re-emitted for accepted input only. Pinned by
+`DXCurrencyInput-Decimals.test.ts` and `DXCurrencyInput-OneOwner.test.ts`.
 
 DAutocomplete moves `aria-label`/`-labelledby`/`-describedby` onto its
 input by DOM writes (`role="combobox"` lookup, a MutationObserver for

@@ -63,8 +63,11 @@ text even while the field has focus; the field's own updates never reformat
 what is being typed. Text a number input cannot read yet (a lone `-`, `1.5e`)
 is not taken as clearing the field. An `@input` listener hears accepted input
 only, never a refused keystroke. A `formatter` passed through to the input
-runs first and the refusal judges its result; `lazyFormatter` is not passed
-on, because the refusal has to run as the user types.
+runs on every input and the refusal judges its result; `lazyFormatter`,
+`debounce` and `debounceMaxWait` are not passed on, because the refusal has to
+run as the user types and the field shows only text it accepted. With
+`minorUnits`, the stored amount comes from the typed digits, so it is exact
+however long the amount.
 
 ## Live Examples
 

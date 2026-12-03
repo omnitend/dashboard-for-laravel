@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- DXCurrencyInput with `minorUnits` stores long amounts exactly: the minor
+  units now come from the typed digits, so `12345678901234.56` is
+  `1234567890123456` (it was `1234567890123460`) (#273).
+- DXCurrencyInput refuses extra decimal places written with an exponent:
+  `1.000000000000001e0` at 2 decimals was accepted (#273).
+- A `formatter` passed to DXCurrencyInput through `inputProps` runs on every
+  input and can no longer leave the field showing a different amount from
+  the one stored (a formatter that rewrote the text on `change` did). A
+  `debounce` passed the same way is no longer forwarded (#273).
+
 ## [0.50.0] - 2026-12-03
 
 ### Changed
