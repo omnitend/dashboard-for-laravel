@@ -8,7 +8,8 @@
   never `""` — so "no value" is one predictable shape (#152).
 
   `minorUnits` (#116) edits an integer-minor-unit model (pence) as major units
-  (pounds): display = model / 10^decimals, emit = round(input * 10^decimals).
+  (pounds): display = model / 10^decimals, emit = input * 10^decimals (a whole
+  number, since more places than `decimals` are refused).
   `min`/`max`/`step` and the displayed text are always in MAJOR units — only
   the model is scaled.
 
@@ -18,6 +19,17 @@
   foot-gun above straight back. A plain string covers most cases; the `#append`
   slot takes arbitrary content (a unit picker, a button) and wins over the prop,
   the same prop-with-slot-fallback shape `DXFieldShell` uses for `hint`.
+
+  More decimal places than `decimals` allows are REFUSED, not rounded (#220):
+  typing "5.005" at 2 decimals leaves the model on its last valid value and
+  shows the theme's invalid state with "Use no more than 2 decimal places."
+  (an `.invalid-feedback` right after the group, tied to the input by
+  `aria-describedby`, plus `aria-invalid` and the native custom validity, so a
+  `<form>` without `novalidate` such as DXForm's will not submit). The typed
+  text is kept, on blur too, until the user fixes or clears it or a new value
+  arrives from outside. The message is emitted as `decimals-error` (string,
+  then `null` when fixed) and exposed as `decimalsError`. Only typing is
+  checked: a programmatic model value is displayed as given, padded.
 
   DXField's `currency` field type renders this leaf; it exists standalone so a
   money input outside a form (an inline table correction, a quick filter)
@@ -33,11 +45,16 @@
         <template #prepend>
             <span class="input-group-text">{{ currencySymbol }}</span>
         </template>
+        <!-- `state`/`aria-describedby` come AFTER `$attrs` so the refusal
+             (#220) can override them; without it they are `$attrs`' own
+             values, so the markup is what it was. -->
         <DFormInput
             :model-value="displayValue"
             type="number"
             :step="step ?? defaultStep"
             v-bind="$attrs"
+            :state="decimalsError ? false : $attrs.state"
+            :aria-describedby="describedBy"
             @input="handleInput"
             @focus="handleFocus"
             @blur="handleBlur"
@@ -51,10 +68,22 @@
             </slot>
         </template>
     </DInputGroup>
+    <!-- The refusal message (#220). After the group, not inside it: the
+         theme keeps every input group on one line (`flex-wrap: nowrap`), so a
+         feedback inside would sit beside the amount. `d-block` because it is
+         not a sibling of the `.is-invalid` input, as Bootstrap documents for
+         feedback outside an input group. -->
+    <div
+        v-if="decimalsError"
+        :id="feedbackId"
+        class="invalid-feedback d-block"
+    >
+        {{ decimalsError }}
+    </div>
 </template>
 
 <script setup lang="ts">
-import { computed, ref, watch } from "vue";
+import { computed, ref, useAttrs, useId, watch } from "vue";
 import DInputGroup from "../base/DInputGroup.vue";
 import DFormInput from "../base/DFormInput.vue";
 
@@ -67,7 +96,8 @@ interface Props {
     /** Symbol shown in the prepend (default "£"). */
     currencySymbol?: string;
     /** Minor-unit decimal places the display pads to (default 2; 0 for a
-     *  currency with no minor unit, e.g. JPY). */
+     *  currency with no minor unit, e.g. JPY), and the most a user may type:
+     *  more are refused with a message, the model unchanged (#220). */
     decimals?: number;
     /** Model is stored in integer minor units (pence) but edited in major
      *  units (pounds). Scale is 10^decimals. */
@@ -91,7 +121,13 @@ const props = withDefaults(defineProps<Props>(), {
 
 const emit = defineEmits<{
     "update:modelValue": [value: number | null];
+    /** The refusal message when the typed text has more decimal places than
+     *  `decimals` allows (#220); `null` once it is fixed, cleared or replaced.
+     *  Fired only when the message changes. */
+    "decimals-error": [message: string | null];
 }>();
+
+const attrs = useAttrs();
 
 // `decimals` is public input — clamp it to a supported non-negative integer
 // so a hostile value can't throw (`10 ** -1` scaling vs `toFixed(101)`
@@ -118,10 +154,55 @@ function format(value: number | null | undefined): string {
 const isFocused = ref(false);
 const displayValue = ref("");
 
+// The refusal (#220): set while the typed text has more decimal places than
+// `decimals` allows. The model is NOT written meanwhile, so it keeps its last
+// valid value; the text stays as typed so the user can see what to fix.
+const decimalsError = ref<string | null>(null);
+const feedbackId = useId();
+// The native input, for `setCustomValidity`. Captured from the first input
+// event: there is nothing to refuse before one.
+let inputElement: HTMLInputElement | null = null;
+
+function setDecimalsError(message: string | null): void {
+    inputElement?.setCustomValidity(message ?? "");
+    if (decimalsError.value === message) return;
+    decimalsError.value = message;
+    emit("decimals-error", message);
+}
+
+const describedBy = computed(() => {
+    const consumerIds = attrs["aria-describedby"] as string | undefined;
+    if (!decimalsError.value) return consumerIds;
+    return [consumerIds, feedbackId].filter(Boolean).join(" ");
+});
+
+function decimalsMessage(places: number): string {
+    if (places === 0) return "Use a whole number.";
+    return `Use no more than ${places} decimal ${places === 1 ? "place" : "places"}.`;
+}
+
+// Whether `raw` (the input's text, already known to parse to `num`) has more
+// decimal places than allowed. Trailing zeros round nothing, so "5.000" is
+// fine at 2 decimals. Plain decimal text is judged by its digits; anything
+// else a number input accepts (an exponent, "5e-3") by its value, snapped
+// back from float error the same way `toMinorUnits` does.
+function hasTooManyDecimals(raw: string, num: number): boolean {
+    const plain = /^\s*[+-]?\d*(?:\.(\d*))?\s*$/.exec(raw);
+    if (plain) {
+        const significant = (plain[1] ?? "").replace(/0+$/, "");
+        return significant.length > safeDecimals.value;
+    }
+    const scaled = Number((num * scale.value).toPrecision(15));
+    return !Number.isInteger(scaled);
+}
+
 watch(
     () => [props.modelValue, props.decimals, props.minorUnits] as const,
     () => {
         if (isFocused.value) return;
+        // A new value from outside (a form reset, a parent's correction)
+        // replaces refused text, so the refusal goes with it.
+        setDecimalsError(null);
         displayValue.value = format(props.modelValue);
     },
     { immediate: true },
@@ -132,26 +213,36 @@ function handleFocus(): void {
 }
 
 function handleInput(event: Event): void {
-    const raw = (event.target as HTMLInputElement).value;
+    inputElement = event.target as HTMLInputElement;
+    const raw = inputElement.value;
     displayValue.value = raw;
     if (raw.trim() === "") {
+        setDecimalsError(null);
         emit("update:modelValue", null);
         return;
     }
     const num = Number(raw);
     if (!Number.isFinite(num)) {
+        setDecimalsError(null);
         emit("update:modelValue", null);
         return;
     }
+    if (hasTooManyDecimals(raw, num)) {
+        // Refuse: no emit, so the model keeps its last valid value (#220).
+        setDecimalsError(decimalsMessage(safeDecimals.value));
+        return;
+    }
+    setDecimalsError(null);
     emit("update:modelValue", props.minorUnits ? toMinorUnits(num) : num);
 }
 
-// Major units -> integer minor units, decimal-safely. A bare
-// `Math.round(num * scale)` is wrong at half-unit boundaries: 19.99 * 100 is
-// 1998.9999… (fine, rounds up) but 1.005 * 100 is 100.4999… and silently
-// drops to 100, and negative halves round toward +∞ (-0.005 → -0). So the
-// float product is first snapped back to its decimal value (toPrecision), and
-// halves round AWAY FROM ZERO — the accounting convention, symmetric in sign.
+// Major units -> integer minor units, decimal-safely. Typed input reaching
+// here has at most `decimals` places (more are refused, #220), so the product
+// is a whole number up to float error: 19.99 * 100 is 1998.9999…, 1.15 * 100
+// is 114.99999…. The product is snapped back to its decimal value
+// (toPrecision) and rounded to the integer it stands for. Halves round AWAY
+// FROM ZERO, the accounting convention, which only matters for a value with
+// more places than `decimals`, which typing can no longer produce.
 function toMinorUnits(major: number): number {
     const scaled = Number((major * scale.value).toPrecision(12));
     const rounded = Math.sign(scaled) * Math.round(Math.abs(scaled));
@@ -163,6 +254,15 @@ function toMinorUnits(major: number): number {
 // re-emit is needed (re-emitting would double-fire them).
 function handleBlur(): void {
     isFocused.value = false;
+    // Refused text stays (and its message with it): reverting it on blur
+    // would silently drop what the user typed (#220).
+    if (decimalsError.value) return;
     displayValue.value = format(props.modelValue);
 }
+
+defineExpose({
+    /** The refusal message while the typed text has more decimal places than
+     *  `decimals` allows, else `null` (#220). */
+    decimalsError,
+});
 </script>

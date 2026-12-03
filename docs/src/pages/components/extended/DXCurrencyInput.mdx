@@ -41,6 +41,22 @@ data). `min`/`max`/`step` and the displayed text are always in major units —
 only the model is scaled. On a `DXField`, set the `minorUnits: true` field
 option for the same behaviour.
 
+**More decimal places than `decimals` allows are refused, not rounded.**
+Typing `5.005` at the default 2 decimals leaves the model on its last valid
+value and marks the field invalid with "Use no more than 2 decimal places."
+(at `decimals: 0`, "Use a whole number."). The typed text stays, on blur too,
+so the user can see what to fix; the message clears as soon as they fix or
+clear it, or when a new value arrives from outside (a form reset). Trailing
+zeros are fine: `5.000` is `5`. The message reads like the theme's other
+field errors: Bootstrap's `is-invalid` on the input, `aria-invalid`, and an
+`.invalid-feedback` after the group tied to the input by `aria-describedby`.
+It is also the input's native custom validity, so a `<form>` without
+`novalidate` (such as `DXForm`'s) will not submit while it shows. In a
+`DXField` with a server error for the same field, both messages show, this
+one first. To react in code, listen for `decimals-error` (the message, then
+`null`) or read the exposed `decimalsError`. Only typing is checked: a value
+set in code with more places is shown padded as before.
+
 ## Live Examples
 
 <ComponentExample
@@ -55,11 +71,21 @@ option for the same behaviour.
 <PropsTable client:load props={[
   { name: 'modelValue', type: 'number | null', required: 'No', default: 'null', description: 'The amount (v-model). In minorUnits mode this is the integer minor-unit amount (pence); otherwise the major-unit amount. null = empty.' },
   { name: 'currencySymbol', type: 'string', required: 'No', default: '"£"', description: 'Symbol shown in the input-group prepend.' },
-  { name: 'decimals', type: 'number', required: 'No', default: '2', description: 'Minor-unit decimal places the display pads to on blur/seed. Pass 0 for a currency with no minor unit (JPY). Also sets the minorUnits scale (10^decimals).' },
-  { name: 'minorUnits', type: 'boolean', required: 'No', default: 'false', description: 'Model is stored in integer minor units but shown/edited in major units: display = value / 10^decimals, emit = round(input × 10^decimals).' },
+  { name: 'decimals', type: 'number', required: 'No', default: '2', description: 'Minor-unit decimal places the display pads to on blur/seed, and the most a user may type (more are refused with a message, not rounded). Pass 0 for a currency with no minor unit (JPY). Also sets the minorUnits scale (10^decimals).' },
+  { name: 'minorUnits', type: 'boolean', required: 'No', default: 'false', description: 'Model is stored in integer minor units but shown/edited in major units: display = value / 10^decimals, emit = input × 10^decimals, a whole number because extra places are refused.' },
   { name: 'step', type: 'string | number', required: 'No', default: 'one minor unit', description: 'Input step in MAJOR units (defaults to 0.01 at decimals: 2).' },
   { name: 'append', type: 'string', required: 'No', default: '-', description: 'Trailing affix shown after the input — the unit the amount is per ("Pint", "per case", "each"). Omit for no trailing cell.' },
 ]} />
+
+## Events
+
+| Event | Payload | When |
+| --- | --- | --- |
+| `update:modelValue` | `number \| null` | The typed amount, when it is valid (v-model). |
+| `decimals-error` | `string \| null` | The typed text gained more decimal places than `decimals` allows (the message), or lost them (`null`). |
+
+The component also exposes `decimalsError` (the current message or `null`) on
+a template ref.
 
 ## Slots
 
