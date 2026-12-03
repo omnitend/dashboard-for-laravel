@@ -94,6 +94,7 @@
     "bootstrap-icons": "^1.13.1",
     "chart.js": "^4.5.1",
     "highlight.js": "^11.11.1",
+    "magic-string": "^0.30.21",
     "pagefind": "^1.4.0",
     "playwright": "1.65.1",
     "pluralize": "8.0.0",
