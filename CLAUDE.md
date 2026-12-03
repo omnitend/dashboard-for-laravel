@@ -675,17 +675,23 @@ or two equal reads of 0 pass before it begins. Pinned by
 
 ### DXCurrencyInput decimals (#220)
 
-More places than `decimals` are refused on input, never rounded: nothing
-is emitted, so the model keeps its last valid value; the text and message
-survive blur; fixing or clearing the text, or an outside model change
-while unfocused, clears it. Invalid state = `state=false` +
-`aria-invalid` on DFormInput (bound AFTER `$attrs` so it wins), an
-`.invalid-feedback d-block` AFTER the input group (a fragment root:
-inside the group it would sit beside the amount, since the theme keeps
-groups `nowrap`), its id appended to `aria-describedby`, and
-`setCustomValidity` so DXForm's native submit is blocked. Observable via
-`decimals-error` and the exposed `decimalsError`; nothing is written to
-`form.errors`. Programmatic values are not checked. Pinned by
+An input event whose text has more places than `decimals` (trailing zeros
+don't count; an exponent is judged by value) is UNDONE through bvn's
+`formatter` prop, which hands back the last accepted text so bvn writes it
+into the element AND its own model copy. Restoring `element.value` from our
+`@input` alone is not enough: BFormInput keeps a local model (we pass
+`model-value` without a listener) and its re-render writes the refused text
+back. A per-event WeakMap verdict keeps the formatter and `handleInput`
+agreeing whichever runs first. Nothing is emitted, so the shown text ALWAYS
+equals the model: no invalid state, no custom validity. (The first design
+held refused text in an invalid state; a review found DXTable's modal Save,
+a reset to the same value and a hidden tab all tripped on it. Don't bring
+it back.) The message is a polite live region after the group (a fragment
+root; the theme keeps groups `nowrap`), mounted EMPTY at the first refusal
+and filled a frame later; a never-refused field renders nothing extra, so
+the affix snapshot holds. It clears on the next accepted input and on blur.
+After a refusal the caret goes to the end (no selection API on number
+inputs). `toMinorUnits` snaps with `toPrecision(15)`. Pinned by
 `DXCurrencyInput-Decimals.test.ts`.
 
 DAutocomplete moves `aria-label`/`-labelledby`/`-describedby` onto its

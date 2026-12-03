@@ -17,16 +17,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   default state. To keep the old hidden default, add the new
   `default-sidebar-hidden` prop. If you copied the docs' pre-paint script,
   change its check to `hidden !== 'true'`, or set the prop.
-- **DXCurrencyInput (and `currency` fields) refuse more decimal places than
-  `decimals` allows instead of rounding them** (#220). Typing `5.005` at
-  the default 2 decimals used to store a rounded amount without a word.
-  Now the value stays at its last valid amount and the field shows "Use no
-  more than 2 decimal places." ("Use a whole number." at `decimals: 0`)
-  until the text is fixed; while it shows, a DXForm will not submit (the
-  browser's own validation message appears). Trailing zeros (`5.000`) are
-  still accepted, and values set in code display as before. The
-  component's root is now a fragment (the message renders after the input
-  group), so a template ref's `$el` no longer points at the `.input-group`.
+- **DXCurrencyInput (and `currency` fields) refuse extra decimal places as
+  they are typed, instead of rounding them** (#220). Typing or pasting
+  `5.005` at the default 2 decimals used to store a rounded amount without
+  a word. Now that keystroke or paste is undone, so the field keeps showing
+  `5.00` and the value is unchanged, and a message under the field says
+  why: "Use no more than 2 decimal places." ("Use a whole number." at
+  `decimals: 0`). It clears on the next accepted input or when the field
+  loses focus. Trailing zeros (`5.000`) are still accepted, and values set
+  in code display as before. The component's root is now a fragment (the
+  message sits after the input group), so a template ref's `$el` no longer
+  points at the `.input-group`.
 - bootstrap-vue-next 1.2.4 → 1.2.5 (#264). Its only change is that it no
   longer pre-bundles reka-ui, @vueuse/core, focus-trap and @floating-ui, so
   our build now bundles them from their packages. External imports are
@@ -43,14 +44,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   that draw their own matching button or title (#267).
 - DXDashboard `defaultSidebarHidden` (boolean, default `false`): start the
   desktop sidebar hidden on a first visit (#217).
-- DXCurrencyInput `decimals-error` event (the message, then `null` once
-  fixed) and an exposed `decimalsError`, for code that reacts to a refused
-  amount (#220).
 - `--dx-card-cap-bg`: the card header and footer background, per colour
   mode (#241).
 
 ### Fixed
 
+- DXCurrencyInput with `minorUnits` stored amounts of 13 or more digits
+  wrongly: `12345678901.23` became `1234567890120` pence. It is now
+  `1234567890123`.
+- DXCurrencyInput merges an `ariaDescribedby` passed in camelCase (through
+  `inputProps`, say) with its own message id, as it does `aria-describedby`.
 - `DAlert` is no longer a stop for the Tab key (#226). bootstrap-vue-next
   puts `tabindex="0"` on every alert, so keyboard users landed on boxes of
   text between the controls; an alert now has no `tabindex` unless you
