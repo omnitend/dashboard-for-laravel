@@ -15,6 +15,12 @@ import { useSlots } from "vue";
  * what lets `v-model` dismissal (and the auto-dismiss countdown) still
  * round-trip. The type stays `boolean | number` (a number is the auto-dismiss
  * duration in ms) — don't narrow it.
+ *
+ * Not a Tab stop (#226, DIVERGENCES.md): BAlert hard-codes `tabindex="0"` on
+ * its root, so every static notice was a stop for the Tab key. `:tabindex="null"`
+ * falls through to that root and removes the attribute. It is bound BEFORE
+ * `v-bind="$attrs"`, so a consumer's own `tabindex` (e.g. "-1", to focus an
+ * error alert from script) comes later in the merge and wins.
  */
 const props = withDefaults(defineProps<{ modelValue?: boolean | number }>(), {
   modelValue: true,
@@ -24,7 +30,7 @@ const slots = useSlots();
 </script>
 
 <template>
-  <BAlert :model-value="props.modelValue" v-bind="$attrs">
+  <BAlert :model-value="props.modelValue" :tabindex="null" v-bind="$attrs">
     <template v-for="(_, name) in slots" :key="name" #[name]>
       <slot :name="name" />
     </template>

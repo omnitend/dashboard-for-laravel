@@ -52,8 +52,10 @@ const pageTitle = title === 'Home' ? '' : title;
       (function() {
         try {
           const hidden = localStorage.getItem('dashboard-sidebar-hidden');
-          // Show the sidebar only if it was left open on a desktop: on a
-          // phone DXDashboard always starts with its menu closed. The phone
+          // Show the sidebar only if it was left open on a desktop (the
+          // wrapper sets default-sidebar-hidden, so a first visit starts
+          // hidden): on a phone DXDashboard always starts with its menu
+          // closed. The phone
           // width is the theme's, read the way DXDashboard reads it.
           const phoneMaxWidth = getComputedStyle(document.documentElement)
             .getPropertyValue('--dx-dashboard-phone-max-width')

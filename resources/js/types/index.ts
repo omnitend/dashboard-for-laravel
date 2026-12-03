@@ -176,14 +176,17 @@ export interface FieldDefinition {
      * formatted to on blur and on initial seed (default: 2, e.g. GBP/EUR/USD —
      * pass 0 for a currency with no minor unit, e.g. JPY). The model stays a
      * plain number throughout; only the input's shown text is padded (`3.8` →
-     * `3.80`). Typing is never reformatted mid-edit.
+     * `3.80`). Typing is never reformatted mid-edit. It is also the most a
+     * user may type: an input with more places is undone as it is typed
+     * (the text and the model keep the last accepted amount, a message says
+     * why), never rounded (#220).
      */
     decimals?: number;
 
     /**
      * For `currency` fields: the model stores integer MINOR units (pence) but
      * the input shows/edits MAJOR units (pounds) — display = value / 10^decimals,
-     * submit = round(input × 10^decimals). `min`/`max`/`step` stay in major
+     * submit = input × 10^decimals (whole, as extra places are refused). `min`/`max`/`step` stay in major
      * units. Off by default (the model is the major-unit amount). Use for
      * legacy pence-integer columns (#116).
      */

@@ -5,6 +5,7 @@
     :title="title"
     :page-title="pageTitle"
     storage-key="dashboard-sidebar-hidden"
+    default-sidebar-hidden
   >
     <!-- Custom brand slot for sidebar -->
     <template #sidebar-brand="{ collapsed }">

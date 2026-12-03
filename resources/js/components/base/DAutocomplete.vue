@@ -12,7 +12,7 @@
  * of filtering a preloaded list (0.48.0), for lists too big to download.
  */
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, useAttrs, watch } from "vue";
+import { computed, onBeforeUnmount, onMounted, ref, useAttrs, watch } from "vue";
 import { BAutocomplete } from "bootstrap-vue-next";
 import type { SelectOption } from "bootstrap-vue-next";
 
@@ -371,9 +371,99 @@ const providerStatusText = computed(() => {
   }
 });
 
+/*
+ * The input's accessible name and description (#247). BAutocomplete has no
+ * attr handling, so `aria-label`, `aria-labelledby` and `aria-describedby`
+ * bound here fell through to bvn's outer root and the `<input>` (often with
+ * only a placeholder) had no name. They are held back from bvn and written
+ * onto the text input itself: reka-ui's `role="combobox"` input, or the first
+ * visible input if a consumer's `input` slot renders one without it.
+ *
+ * Re-applied when a value changes and whenever the subtree's elements change
+ * (a MutationObserver on the wrapper), so a re-rendered or replaced input
+ * picks them up. Only a value WE wrote is ever removed, so an attribute bvn
+ * or a consumer slot sets itself is left alone.
+ */
+const INPUT_ARIA_ATTRIBUTES = {
+  "aria-label": "ariaLabel",
+  "aria-labelledby": "ariaLabelledby",
+  "aria-describedby": "ariaDescribedby",
+} as const;
+type InputAriaAttribute = keyof typeof INPUT_ARIA_ATTRIBUTES;
+const inputAriaNames = Object.keys(INPUT_ARIA_ATTRIBUTES) as InputAriaAttribute[];
+const heldBackAttrKeys = new Set<string>([
+  ...inputAriaNames,
+  ...Object.values(INPUT_ARIA_ATTRIBUTES),
+]);
+
+/**
+ * Every attr except the three moved onto the input, for BAutocomplete.
+ * Called from the template with `$attrs`, never as a computed: a computed
+ * over `Object.entries(attrs)` tracks nothing while attrs are empty (the
+ * attrs proxy tracks reads, and an empty object has none), so an attr added
+ * later never reached BAutocomplete. The render always sees current attrs.
+ */
+const attrsForBvn = (allAttrs: Record<string, unknown>) =>
+  Object.fromEntries(Object.entries(allAttrs).filter(([key]) => !heldBackAttrKeys.has(key)));
+
+const inputAriaValues = computed(() => {
+  const values = {} as Record<InputAriaAttribute, string | null>;
+  for (const attributeName of inputAriaNames) {
+    const value = attr(INPUT_ARIA_ATTRIBUTES[attributeName], attributeName);
+    values[attributeName] =
+      value === undefined || value === null || value === false ? null : String(value);
+  }
+  return values;
+});
+
+// What was last written, per element, so a removal never touches a value
+// someone else set on the input.
+const writtenInputAria = new WeakMap<Element, Partial<Record<InputAriaAttribute, string>>>();
+
+const findTextInput = (): HTMLInputElement | null => {
+  const root = rootElement.value;
+  if (!root) return null;
+  return (
+    root.querySelector<HTMLInputElement>('input[role="combobox"]') ??
+    root.querySelector<HTMLInputElement>('input:not([type="hidden"])')
+  );
+};
+
+const applyInputAria = () => {
+  const input = findTextInput();
+  if (!input) return;
+  const written = writtenInputAria.get(input) ?? {};
+  for (const attributeName of inputAriaNames) {
+    const value = inputAriaValues.value[attributeName];
+    if (value !== null) {
+      if (input.getAttribute(attributeName) !== value) input.setAttribute(attributeName, value);
+      written[attributeName] = value;
+    } else if (written[attributeName] !== undefined) {
+      if (input.getAttribute(attributeName) === written[attributeName]) {
+        input.removeAttribute(attributeName);
+      }
+      delete written[attributeName];
+    }
+  }
+  writtenInputAria.set(input, written);
+};
+
+watch(inputAriaValues, applyInputAria, { flush: "post" });
+
+let inputObserver: MutationObserver | null = null;
+onMounted(() => {
+  applyInputAria();
+  if (rootElement.value && typeof MutationObserver !== "undefined") {
+    inputObserver = new MutationObserver(applyInputAria);
+    inputObserver.observe(rootElement.value, { childList: true, subtree: true });
+  }
+});
+
 onBeforeUnmount(() => {
   cancelPendingProviderCall();
   retireProviderCall();
+  inputObserver?.disconnect();
+  inputObserver = null;
 });
 </script>
 
@@ -393,7 +483,7 @@ onBeforeUnmount(() => {
     @input="onUserInput"
   >
     <BAutocomplete
-      v-bind="$attrs"
+      v-bind="attrsForBvn($attrs)"
       :search="boundSearch"
       :options="computedOptions"
       :filter-function="effectiveFilterFunction"

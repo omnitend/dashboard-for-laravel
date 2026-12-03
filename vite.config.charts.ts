@@ -1,6 +1,7 @@
 import { defineConfig } from 'vite';
 import vue from '@vitejs/plugin-vue';
 import { resolve } from 'path';
+import { umdNodeEnv } from './umd-node-env';
 import Components from 'unplugin-vue-components/vite';
 import Icons from 'unplugin-icons/vite';
 import IconsResolver from 'unplugin-icons/resolver';
@@ -19,6 +20,8 @@ import IconsResolver from 'unplugin-icons/resolver';
 export default defineConfig({
   plugins: [
     vue(),
+    // UMD only: no `process` global in a <script> page (#271).
+    umdNodeEnv(),
     Components({
       resolvers: [IconsResolver({ prefix: 'i' })],
     }),

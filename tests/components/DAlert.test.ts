@@ -1,5 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { render } from 'vitest-browser-vue';
+import { userEvent } from 'vitest/browser';
+import { h } from 'vue';
 import DAlert from '../../resources/js/components/base/DAlert.vue';
 
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
@@ -60,6 +62,86 @@ describe('DAlert default visibility (#144)', () => {
     closeButton.click();
     await flush();
 
+    expect(dismissedTo).toBe(false);
+  });
+});
+
+/*
+ * #226. bvn's BAlert hard-codes `tabindex="0"` on its root, so every static
+ * notice was a Tab stop. DAlert renders no tabindex unless the consumer gives
+ * one. Each test first proves the `.alert` rendered (so an absence check can't
+ * pass on a missing element), and the explicit "-1"/"0" cases prove a
+ * consumer's value still reaches the root.
+ */
+describe('DAlert tab order (#226)', () => {
+  // vitest-browser-vue stubs <Transition>, and BAlert's root IS a Transition:
+  // under the stub, fallthrough attrs land on <transition-stub>, not on the
+  // `.alert` div. Real transitions put them where a consumer's app does.
+  const realTransitions = { global: { stubs: { transition: false, 'transition-group': false } } };
+
+  const renderAlert = async (extraProps: Record<string, unknown> = {}) => {
+    const screen = render(DAlert, {
+      props: { variant: 'info', ...extraProps },
+      slots: { default: () => 'Informational note' },
+      ...realTransitions,
+    });
+    await flush();
+    const alert = screen.container.querySelector('.alert') as HTMLElement | null;
+    expect(alert).not.toBeNull();
+    expect(alert!.textContent).toContain('Informational note');
+    return alert as HTMLElement;
+  };
+
+  it('renders no tabindex by default, so the alert is not a Tab stop', async () => {
+    const alert = await renderAlert();
+    expect(alert.hasAttribute('tabindex')).toBe(false);
+    expect(alert.tabIndex).toBe(-1);
+  });
+
+  it('keeps a consumer tabindex of -1 (focusable from script, not a Tab stop)', async () => {
+    const alert = await renderAlert({ tabindex: '-1' });
+    expect(alert.getAttribute('tabindex')).toBe('-1');
+    alert.focus();
+    expect(document.activeElement).toBe(alert);
+  });
+
+  it('keeps a consumer tabindex of 0', async () => {
+    const alert = await renderAlert({ tabindex: '0' });
+    expect(alert.getAttribute('tabindex')).toBe('0');
+  });
+
+  it('is skipped when tabbing from a button before it to a button after it', async () => {
+    const screen = render({
+      render: () =>
+        h('div', [
+          h('button', { id: 'tab-before' }, 'Before'),
+          h(DAlert, { variant: 'warning', dismissible: true }, () => 'Static warning'),
+          h('button', { id: 'tab-after' }, 'After'),
+        ]),
+    }, realTransitions);
+    await flush();
+    const alert = screen.container.querySelector('.alert') as HTMLElement;
+    expect(alert.checkVisibility()).toBe(true);
+
+    (screen.container.querySelector('#tab-before') as HTMLElement).focus();
+    await userEvent.tab();
+    // The alert's own close button is still reachable: only the box is skipped.
+    expect(document.activeElement?.classList.contains('btn-close')).toBe(true);
+    await userEvent.tab();
+    expect(document.activeElement?.id).toBe('tab-after');
+  });
+
+  it('still dismisses through its close button with no tabindex', async () => {
+    let dismissedTo: unknown = 'unset';
+    await renderAlert({
+      dismissible: true,
+      'onUpdate:modelValue': (value: boolean) => {
+        dismissedTo = value;
+      },
+    });
+    const closeButton = document.querySelector('.alert .btn-close') as HTMLElement;
+    closeButton.click();
+    await flush();
     expect(dismissedTo).toBe(false);
   });
 });
