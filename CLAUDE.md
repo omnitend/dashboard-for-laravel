@@ -372,6 +372,15 @@ a phone: a test of the rail's own defaults must set a desktop
 after Vite discovers it can fail with "reading 'ce'" from a stale dep
 optimisation; re-run).
 
+**Desktop default (#217):** with nothing stored under `storageKey`, the
+desktop sidebar starts OPEN for every DXDashboard, with or without
+`dashboardId`; `defaultSidebarHidden` flips that. This is `defaultHidden()`,
+so also the server's render; a stored value wins; phones always start
+closed. The docs site's global dashboard sets `default-sidebar-hidden`
+because its layout CSS hides `.dashboard-sidebar` unless `<html>` has
+`sidebar-visible`, which its pre-paint script adds only for a stored
+`'false'`. Pinned by `tests/components/DXDashboard.default-open.test.ts`.
+
 DModal is likewise full screen below `sm` by default (`fullscreen="sm"`),
 except `size="sm"`; an explicit `fullscreen` wins because `$attrs` fall
 through onto the root BModal after its own bindings.
@@ -663,6 +672,26 @@ or two equal reads of 0 pass before it begins. Pinned by
 `DXForm-ErrorSummary.test.ts`, `DXForm-ErrorReach.test.ts`,
 `DXForm-ErrorTab.test.ts`, `DXForm-TabState.test.ts`,
 `DXTable-ValidationSummary.test.ts`, `utils/formErrorTargets.test.ts`.
+
+### DXCurrencyInput decimals (#220)
+
+More places than `decimals` are refused on input, never rounded: nothing
+is emitted, so the model keeps its last valid value; the text and message
+survive blur; fixing or clearing the text, or an outside model change
+while unfocused, clears it. Invalid state = `state=false` +
+`aria-invalid` on DFormInput (bound AFTER `$attrs` so it wins), an
+`.invalid-feedback d-block` AFTER the input group (a fragment root:
+inside the group it would sit beside the amount, since the theme keeps
+groups `nowrap`), its id appended to `aria-describedby`, and
+`setCustomValidity` so DXForm's native submit is blocked. Observable via
+`decimals-error` and the exposed `decimalsError`; nothing is written to
+`form.errors`. Programmatic values are not checked. Pinned by
+`DXCurrencyInput-Decimals.test.ts`.
+
+DAutocomplete moves `aria-label`/`-labelledby`/`-describedby` onto its
+input by DOM writes (`role="combobox"` lookup, a MutationObserver for
+re-renders), because BAutocomplete leaves them on its root (#247); keep
+them out of the attrs passed to bvn.
 
 ### Field affixes: `append` / `prepend` (0.49.0)
 
@@ -1120,6 +1149,16 @@ solid fill by reflex.
   magenta when off (a tint of the danger solid; the bare `.form-switch` thumb is
   the danger emphasis `#a3247f`, `$dx-switch-thumb-off`), with a neutral grey
   pill; `on-variant="neutral"` for mixed cases (#158, v0.31.0).
+- **Locked-on switches (#245)**: `.form-switch
+  .form-check-input:checked:disabled` is opacity 1; locked shows only as
+  the muted label (Bootstrap's `.form-check-label` dimming, plus a `:has()`
+  rule on `.dx-switch-list-row` for its label column). Test OPACITY:
+  computed `background-color` ignores it, so a colour-only check passes
+  with the bug present. Pinned by `switch-locked-on.test.ts`.
+- **Card caps (#241)**: `$card-cap-bg` is `var(--dx-card-cap-bg)`:
+  `#f6f8fd` on `:root, [data-bs-theme="light"]`, Bootstrap's
+  `rgba(var(--bs-body-color-rgb), .03)` on `[data-bs-theme="dark"]`.
+  Pinned by `card-cap-colour-mode.test.ts`.
 - **Status colours are soft** — badges and toasts use the soft tint; alerts
   the paler subtle step of it.
 - **Large FILLS use the vivid `solid-bg`, not the emphasis shade** (#154):
@@ -1624,7 +1663,10 @@ Four things that cost real time and aren't derivable from the code:
   `.toast-container > :last-child > .toast`. It looks like a bvn bug (it
   happens on every bvn version). Pass `{ global: { stubs: { transition:
   false, 'transition-group': false } } }` as `render`'s second argument
-  (`tests/composables/useToast.test.ts`).
+  (`tests/composables/useToast.test.ts`). The same stub swallows
+  attributes on a component whose bvn root IS a `<Transition>` (BAlert): a
+  test of attributes falling through to the root needs `transition:
+  false` too, or it reads `<transition-stub>` (#226).
 
 **macOS hides Linux text layout.** CI's Linux Chromium rounds glyph
 advances per font size (text width grows in steps, not in proportion to the
@@ -1745,6 +1787,17 @@ script; see "Typefaces" under Styling Guidelines.
 Guarded by `tests/bundle/icon-font.test.ts`, because the failure mode is
 **silent** — re-inlining still works, it just quietly triples the CSS again.
 Don't "simplify" the build script away.
+
+### The UMD build must not reference `process` (#271)
+
+bootstrap-vue-next's console helper reads `process.env.NODE_ENV`, which
+throws in a page with no bundler. `umd-node-env.ts` (a Vite plugin used
+by both configs) replaces it with `"production"` in UMD output only and
+fails the build if any other `process.env` read remains there. Do not
+move this to Vite's `define`: that would also rewrite the ES build, which
+bundlers consume and resolve against the consumer's own mode. Pinned by
+`tests/bundle/umd-script-tag.test.ts`, which loads the UMD in an iframe
+with no `process` global and mounts a DButton.
 
 ### Tree-Shaking Icons
 

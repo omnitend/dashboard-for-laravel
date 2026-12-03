@@ -9,6 +9,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **DXDashboard: the desktop sidebar now starts open on a first visit for
+  every dashboard** (#217). Before, a dashboard without `dashboardId`
+  started with its sidebar hidden until the user opened it. A preference
+  the user has already saved under `storageKey` still wins, phones still
+  start with the menu closed, and server-rendered pages hydrate in the new
+  default state. To keep the old hidden default, add the new
+  `default-sidebar-hidden` prop. If you copied the docs' pre-paint script,
+  change its check to `hidden !== 'true'`, or set the prop.
+- **DXCurrencyInput (and `currency` fields) refuse more decimal places than
+  `decimals` allows instead of rounding them** (#220). Typing `5.005` at
+  the default 2 decimals used to store a rounded amount without a word.
+  Now the value stays at its last valid amount and the field shows "Use no
+  more than 2 decimal places." ("Use a whole number." at `decimals: 0`)
+  until the text is fixed; while it shows, a DXForm will not submit (the
+  browser's own validation message appears). Trailing zeros (`5.000`) are
+  still accepted, and values set in code display as before. The
+  component's root is now a fragment (the message renders after the input
+  group), so a template ref's `$el` no longer points at the `.input-group`.
 - bootstrap-vue-next 1.2.4 → 1.2.5 (#264). Its only change is that it no
   longer pre-bundles reka-ui, @vueuse/core, focus-trap and @floating-ui, so
   our build now bundles them from their packages. External imports are
@@ -23,9 +41,43 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `titleCaseItemName` and `capitaliseFirst` are exported: the casing
   DXTable applies to `itemName` in its titles, buttons and toasts, for apps
   that draw their own matching button or title (#267).
+- DXDashboard `defaultSidebarHidden` (boolean, default `false`): start the
+  desktop sidebar hidden on a first visit (#217).
+- DXCurrencyInput `decimals-error` event (the message, then `null` once
+  fixed) and an exposed `decimalsError`, for code that reacts to a refused
+  amount (#220).
+- `--dx-card-cap-bg`: the card header and footer background, per colour
+  mode (#241).
 
 ### Fixed
 
+- `DAlert` is no longer a stop for the Tab key (#226). bootstrap-vue-next
+  puts `tabindex="0"` on every alert, so keyboard users landed on boxes of
+  text between the controls; an alert now has no `tabindex` unless you
+  give it one. To focus an alert from script (an error shown after a
+  failed submit, say), pass `tabindex="-1"`.
+- `DAutocomplete` puts `aria-label`, `aria-labelledby` and
+  `aria-describedby` on its text input, where screen readers read them
+  (#247). They landed on an outer wrapper, so a picker with only a
+  placeholder had no accessible name; an unlabelled picker no longer needs
+  a hidden `<label for>`.
+- A switch that is on but disabled (a switch-list option fixed by other
+  data, say) keeps its full "on" colour instead of fading to a look that
+  read as off (#245), for every switch style. An off, disabled switch is
+  still faded. A locked switch is shown by its muted label; a switch-list
+  row's option label is now muted too when its switch is disabled
+  (including a disabled or plaintext switch-list).
+- Card headers and footers are readable in dark mode (#241). Their pale
+  tint was a fixed colour, so it stayed pale behind pale dark-mode text.
+  Under `data-bs-theme="dark"` (on the page or any container) they now use
+  Bootstrap's own dark card header shade; light mode is unchanged,
+  including a light section inside a dark page.
+- The UMD build (`dist/dashboard-for-laravel.umd.cjs`) loads with a plain
+  `<script>` tag: it threw "process is not defined" (#271).
+  bootstrap-vue-next's `process.env.NODE_ENV` check is replaced with
+  `"production"` in the UMD outputs only; the ES build is unchanged, so
+  bundlers still apply your mode and bootstrap-vue-next's development
+  warnings still show.
 - `position: sticky` works inside `DXDashboard`'s page (#227), e.g. a save
   bar with `position: sticky; top: 0` over a long list. The content area
   set `overflow-x: hidden`, which made it the page's scroll container, so
