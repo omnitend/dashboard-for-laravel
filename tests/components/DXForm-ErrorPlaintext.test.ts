@@ -9,6 +9,7 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import { render } from 'vitest-browser-vue';
 import { userEvent } from 'vitest/browser';
+import { h, ref } from 'vue';
 import DXForm from '../../resources/js/components/extended/DXForm.vue';
 import { useForm } from '../../resources/js/composables/useForm';
 import type { FieldDefinition } from '../../resources/js/types';
@@ -89,5 +90,70 @@ describe('DXForm: an error on a plaintext field (#260)', () => {
     await userEvent.click(summaryRow(screen.container, 'Too many covers.'));
     const input = screen.container.querySelector<HTMLInputElement>('[data-dx-field-key="covers"] input')!;
     expect(await msUntil(() => document.activeElement === input)).toBeLessThan(300);
+  });
+
+  // A consumer's slot is not DXField's own static value, even when it shows
+  // the same plaintext class: it keeps the wait for a control and the
+  // fallback to anything focusable.
+  async function failWithSlot(slot: () => unknown) {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async () => invalid({ supplier: ['Pick a supplier.'] })());
+    const form = useForm({ supplier: 'Acme' });
+    const screen = render(DXForm, {
+      props: { form, fields: [{ key: 'supplier', type: 'text', label: 'Supplier', plaintext: true }] },
+      slots: { 'value(supplier)': slot },
+    });
+    await settle();
+    await expect(form.post('/api/bookings')).rejects.toBeTruthy();
+    await settle();
+    await wait(100);
+    return screen;
+  }
+
+  it('a value slot with a plaintext preview and a picker button keeps the wait and the fallback', async () => {
+    const screen = await failWithSlot(() => [
+      h('div', { class: 'form-control-plaintext dx-field-affix-plaintext' }, 'Acme'),
+      h('button', { type: 'button', class: 'pick' }, 'Change'),
+    ]);
+    const field = screen.container.querySelector<HTMLElement>('[data-dx-field-key="supplier"]')!;
+    expect(field.hasAttribute('data-dx-static-value')).toBe(false);
+    await userEvent.click(summaryRow(screen.container, 'Pick a supplier.'));
+    // Not the at-once shortcut: the group never takes focus early.
+    expect(await msUntil(() => document.activeElement === field, 300)).toBe(Infinity);
+    // The fallback after the wait is the first focusable in the field, as it
+    // always was: bvn's `<legend tabindex="-1">`, which precedes the button.
+    const legend = field.querySelector('legend')!;
+    expect(await msUntil(() => document.activeElement === legend, 2500)).toBeLessThan(2500);
+  });
+
+  it('a value slot whose control mounts after a preview focuses that control', async () => {
+    const showInput = ref(false);
+    const screen = await failWithSlot(() =>
+      showInput.value
+        ? h('input', { class: 'form-control late-input', value: 'Acme' })
+        : h('div', { class: 'form-control-plaintext dx-field-affix-plaintext' }, 'Acme'),
+    );
+    await userEvent.click(summaryRow(screen.container, 'Pick a supplier.'));
+    setTimeout(() => {
+      showInput.value = true;
+    }, 300);
+    const isLateInputFocused = () =>
+      document.activeElement !== null && document.activeElement.classList.contains('late-input');
+    expect(await msUntil(isLateInputFocused, 2000)).toBeLessThan(2000);
+  });
+
+  it('a plaintext field with an info button still takes focus at once, on its group', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async () => invalid({ covers: ['Too many covers.'] })());
+    const form = useForm({ covers: 120 });
+    const screen = render(DXForm, {
+      props: { form, fields: [{ key: 'covers', type: 'number', label: 'Covers', info: 'Seats per sitting', plaintext: true }] },
+    });
+    await settle();
+    await expect(form.post('/api/bookings')).rejects.toBeTruthy();
+    await settle();
+    await wait(100);
+    const group = screen.container.querySelector<HTMLElement>('[data-dx-field-key="covers"]')!;
+    expect(group.hasAttribute('data-dx-static-value')).toBe(true);
+    await userEvent.click(summaryRow(screen.container, 'Too many covers.'));
+    expect(await msUntil(() => document.activeElement === group)).toBeLessThan(300);
   });
 });

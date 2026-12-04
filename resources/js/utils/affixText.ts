@@ -24,9 +24,10 @@ export interface PrependOptions {
 }
 
 /**
- * The value with its leading unit. A prefix symbol sits against the value
- * ("£120", "~3", "#12", "@ada"); any other unit is spaced ("approx. 5",
- * "CHF 12.50", "kr 120"). The unit is trimmed first, so "CHF " and "CHF"
+ * The value with its leading unit. A single-token prefix symbol sits
+ * against the value ("£120", "~3", "#12", "@ada", "±5"); any other unit is
+ * spaced ("approx. 5", "CHF 12.50", "kr 120"), and so is a phrase that ends
+ * in a symbol ("Temp ° 5", "Qty + 5"). The unit is trimmed first, so "CHF " and "CHF"
  * read alike. A NUMERIC negative after a currency sign puts the minus
  * first: "-£5.00", not "£-5.00". An empty value shows no unit at all.
  */
@@ -38,7 +39,9 @@ export function withPrependText(
     if (valueText === "") return "";
     const unit = (prepend ?? "").trim();
     if (unit === "") return valueText;
-    if (!PREFIX_SYMBOL_END.test(unit)) return `${unit} ${valueText}`;
+    // A phrase ("Temp °", "Qty +") is spaced even when it ends in a symbol;
+    // only a single-token symbol prefix ("£", "R$", "±") joins.
+    if (/\s/.test(unit) || !PREFIX_SYMBOL_END.test(unit)) return `${unit} ${valueText}`;
     if (options.numeric === true && CURRENCY_SIGN_END.test(unit) && valueText.startsWith("-")) {
         return `-${unit}${valueText.slice(1)}`;
     }
@@ -66,26 +69,29 @@ const VALID_FLOATING_POINT = /^-?(?:\d+(?:\.\d+)?|\.\d+)(?:[eE][-+]?\d+)?$/;
 /**
  * A number field's value as its `<input type="number">` would show it: the
  * model's text when the input can hold it, else "" ("abc", NaN, Infinity,
- * " 5 " with its spaces: the input's value sanitisation empties all of
- * them). So a plaintext number never shows what the editable field cannot.
+ * " 5 " with its spaces, "1e309" which overflows: the input's value
+ * sanitisation empties all of them). So a plaintext number never shows what the editable field cannot.
  */
 export function numberInputText(value: unknown): string {
     if (value === null || value === undefined) return "";
     const text = String(value);
-    return VALID_FLOATING_POINT.test(text) ? text : "";
+    // "1e309" matches the grammar but overflows: the input shows nothing.
+    return VALID_FLOATING_POINT.test(text) && Number.isFinite(Number(text)) ? text : "";
 }
 
 /**
  * The attributes a consumer passed for a control (`inputProps`, or a
- * component's `$attrs`) that still mean something on the plaintext text
- * that replaces it. An ALLOW rule for global attributes, not a deny list of
- * input ones: `class`, `style`, `id`, `title`, `lang`, `dir`, `role`,
- * `hidden`, `inert`, `translate`, `tabindex`, and every `data-*` and ARIA
- * attribute (`aria-label`, `aria-describedby`, `aria-hidden`, or camelCase
- * `ariaLabel`). Everything else is a control's (`type`, `step`, `min`,
- * `max`, `placeholder`, `readonly`, `required`, `state`, `formatter`,
- * listeners…) and is dropped. Not `contenteditable`: the text must stay
- * static.
+ * component's `$attrs`) that still mean something on the static text that
+ * replaces it. An ALLOW rule: the global attributes `class`, `style`, `id`,
+ * `title`, `lang`, `dir`, `hidden`, `inert` and `translate`, every `data-*`
+ * attribute, and every ARIA attribute EXCEPT the control-state ones below.
+ * Dropped: everything a control has (`type`, `step`, `min`, `max`,
+ * `placeholder`, `readonly`, `required`, `state`, `formatter`, listeners,
+ * `contenteditable`), and `role` and `tabindex`, which would make the text a
+ * focusable widget ("spinbutton") it is not. camelCase ARIA keys
+ * (`ariaDescribedby`) are written as the attribute (`aria-describedby`), the
+ * kebab-case key winning when both are given: left as camelCase, a server
+ * render wrote a lowercased `ariadescribedby` attribute.
  */
 const TEXT_ATTRIBUTES = new Set([
     "class",
@@ -94,13 +100,34 @@ const TEXT_ATTRIBUTES = new Set([
     "title",
     "lang",
     "dir",
-    "role",
     "hidden",
     "inert",
     "translate",
-    "tabindex",
-    "tabIndex",
 ]);
+
+/** ARIA that describes a control's state, not text: dropped. */
+const CONTROL_STATE_ARIA = new Set([
+    "aria-valuenow",
+    "aria-valuemin",
+    "aria-valuemax",
+    "aria-valuetext",
+    "aria-required",
+    "aria-readonly",
+    "aria-invalid",
+    "aria-autocomplete",
+    "aria-placeholder",
+    "aria-multiline",
+    "aria-activedescendant",
+    "aria-expanded",
+    "aria-controls",
+    "aria-haspopup",
+    "aria-disabled",
+]);
+
+/** `ariaDescribedby` → `aria-describedby`; other keys unchanged. */
+function ariaAttributeName(key: string): string {
+    return /^aria[A-Z]/.test(key) ? `aria-${key.slice(4).toLowerCase()}` : key;
+}
 
 export function attrsForPlaintext(
     source: Record<string, unknown> | undefined,
@@ -108,14 +135,15 @@ export function attrsForPlaintext(
     const forwarded: Record<string, unknown> = {};
     if (source === undefined || source === null) return forwarded;
     for (const key of Object.keys(source)) {
-        if (
-            TEXT_ATTRIBUTES.has(key) ||
-            key.startsWith("data-") ||
-            key.startsWith("aria-") ||
-            /^aria[A-Z]/.test(key)
-        ) {
+        if (TEXT_ATTRIBUTES.has(key) || key.startsWith("data-")) {
             forwarded[key] = source[key];
+            continue;
         }
+        const name = ariaAttributeName(key);
+        if (!name.startsWith("aria-") || CONTROL_STATE_ARIA.has(name)) continue;
+        // The kebab-case key wins over its camelCase spelling.
+        if (name !== key && Object.prototype.hasOwnProperty.call(source, name)) continue;
+        forwarded[name] = source[key];
     }
     return forwarded;
 }

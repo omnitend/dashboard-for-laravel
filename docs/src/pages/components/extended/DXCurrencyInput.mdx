@@ -99,8 +99,10 @@ however long the amount.
 Any other attributes (`state`, `placeholder`, `min`, `max`, `disabled`,
 `readonly`, `required`, `aria-*`, …) are forwarded to the
 underlying `DFormInput` — `min`/`max` are in major units. With `plaintext`
-there is no input: the global and ARIA attributes (`class`, `style`, `id`,
-`title`, `lang`, `dir`, `role`, `hidden`, `inert`, `translate`, `tabindex`,
-`data-*`, `aria-*`) reach the text element
-(`.form-control-plaintext.dx-currency-input--plaintext`), and the input-only
-ones are dropped.
+there is no input: `class`, `style`, `id`, `title`, `lang`, `dir`, `hidden`,
+`inert`, `translate`, `data-*` and the ARIA that names or describes the
+text (`aria-label`, `aria-describedby`, `aria-hidden`, …; `ariaDescribedby`
+is written as `aria-describedby`) reach the text element
+(`.form-control-plaintext.dx-currency-input--plaintext`). The input-only
+attributes, `role`, `tabindex` and control-state ARIA (`aria-valuenow`,
+`aria-required`, `aria-invalid`, …) are dropped.

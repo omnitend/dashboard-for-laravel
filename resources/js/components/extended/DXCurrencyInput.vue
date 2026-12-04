@@ -53,9 +53,9 @@
          with a unit uses (DXFieldAffixGroup's). Nothing to edit, so none of
          the input machinery below takes part: no input, no listeners, no
          live region. Tabular figures from `.dx-tabular`, as the input's
-         amount has them. Global and ARIA attributes reach it (class, style,
-         id, title, lang, dir, role, data-*, aria-*: utils/affixText's
-         `attrsForPlaintext`); the rest are a control's. -->
+         amount has them. Global attributes and descriptive ARIA reach it
+         (utils/affixText's `attrsForPlaintext`); a control's attributes,
+         role, tabindex and control-state ARIA do not. -->
     <DXFieldAffixGroup
         v-if="plaintext"
         plaintext

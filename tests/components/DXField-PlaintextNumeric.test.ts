@@ -10,7 +10,8 @@
 import { afterEach, describe, it, expect } from 'vitest';
 import { render } from 'vitest-browser-vue';
 import { page, userEvent } from 'vitest/browser';
-import { h, nextTick, ref } from 'vue';
+import { createSSRApp, h, nextTick, ref } from 'vue';
+import { renderToString } from 'vue/server-renderer';
 import { BApp } from 'bootstrap-vue-next';
 import DXField from '../../resources/js/components/extended/DXField.vue';
 import DXForm from '../../resources/js/components/extended/DXForm.vue';
@@ -164,6 +165,8 @@ describe('a plaintext prepend: a prefix symbol sits against the value, anything 
     ['approx', -5, 'approx -5'],
     ['every', 2, 'every 2'],
     ['~', 3, '~3'],
+    ['Temp °', 5, 'Temp ° 5'],
+    ['Qty +', 5, 'Qty + 5'],
   ] as Array<[string, number, string]>)('number, prepend %s, value %s: "%s"', async (prepend, value, expected) => {
     expect(
       await plaintextOf({ key: 'value', type: 'number', label: 'Value', prepend, plaintext: true }, { value }),
@@ -199,7 +202,7 @@ describe('a plaintext number or percentage shows only what its input could hold'
     return input.value;
   };
 
-  it.each(['abc', NaN, Infinity, -Infinity, ' 5 ', '1,5'])('number model %j', async (model) => {
+  it.each(['abc', NaN, Infinity, -Infinity, ' 5 ', '1,5', '1e309', '-1e9999'])('number model %j', async (model) => {
     expect(inputShows(model)).toBe('');
     expect(
       await plaintextOf({ key: 'value', type: 'number', label: 'Value', append: 'units', plaintext: true } as FieldDefinition, { value: model }),
@@ -273,6 +276,44 @@ describe('attributes passed for the control reach the plaintext text', () => {
     for (const name of ['step', 'placeholder', 'min', 'type', 'readonly', 'plaintext']) {
       expect(text.hasAttribute(name), `${type} ${name}`).toBe(false);
     }
+  });
+
+  it.each(['number', 'percentage', 'currency'] as const)('%s: a widget role, tabindex and control-state ARIA do not reach the text', async (type) => {
+    const { root } = renderField(
+      {
+        key: 'value',
+        type,
+        label: 'Value',
+        plaintext: true,
+        inputProps: { role: 'spinbutton', tabindex: 0, 'aria-valuenow': 20, 'aria-required': 'true', 'aria-invalid': 'true', 'aria-label': 'Kept' },
+      } as FieldDefinition,
+      { value: 20 },
+    );
+    await flush();
+    const text = root.querySelector<HTMLElement>('.dx-field-affix-plaintext')!;
+    for (const name of ['role', 'tabindex', 'aria-valuenow', 'aria-required', 'aria-invalid']) {
+      expect(text.hasAttribute(name), `${type} ${name}`).toBe(false);
+    }
+    expect(text.getAttribute('aria-label')).toBe('Kept');
+    // Positive control: the reading notices a focusable element.
+    text.focus();
+    expect(document.activeElement).not.toBe(text);
+  });
+
+  it.each(['number', 'currency'] as const)('%s: a camelCase ariaDescribedby is written as aria-describedby, client and server', async (type) => {
+    const field = { key: 'value', type, label: 'Value', plaintext: true, inputProps: { ariaDescribedby: 'consumer-help' } } as FieldDefinition;
+    const { root } = renderField(field, { value: 20 });
+    await flush();
+    const text = root.querySelector('.dx-field-affix-plaintext')!;
+    expect(text.getAttribute('aria-describedby')).toBe('consumer-help');
+    expect(text.hasAttribute('ariadescribedby')).toBe(false);
+
+    const serverHtml = await renderToString(
+      createSSRApp({ render: () => h(BApp, {}, () => h(DXField, { field, form: useForm({ value: 20 }) })) }),
+    );
+    const serverText = /<div[^>]*dx-field-affix-plaintext[^>]*>/.exec(serverHtml)?.[0] ?? '';
+    expect(serverText, serverHtml).toContain('aria-describedby="consumer-help"');
+    expect(serverText).not.toContain('ariadescribedby');
   });
 
   it.each(['number', 'percentage', 'currency'] as const)('inputProps: { plaintext: true } on a %s renders the text too', async (type) => {
