@@ -4,6 +4,11 @@
  * regress every consumer's layout. The snapshot below was recorded on the
  * code BEFORE the affix feature existed (0.48.2), so it pins today's markup
  * for every field type the feature touches, in every display state.
+ * Three entries were re-recorded on purpose for #260, when a plaintext
+ * number, percentage and currency became one line of text: "number,
+ * plaintext", "percentage, plaintext" and "currency, plaintext" (their root
+ * also carries `data-dx-static-value`, DXField's marker for DXForm's error
+ * focus). Every other entry is still the 0.48.2 markup.
  *
  * Generated ids (bvn's and Vue's `useId`) and scoped-style attributes are
  * normalised, since they move with render order and file paths, and
@@ -72,8 +77,24 @@ const cases: Array<[string, FieldDefinition, unknown, { layout?: 'vertical' | 'h
   ['textarea', { key: 'notes', type: 'textarea', label: 'Notes' }, 'x'],
 ];
 
+/**
+ * #244: DButton stopped applying its attributes twice, so the password eye's
+ * `dx-password-reveal` class (passed to a DButton) is no longer repeated. That
+ * deliberate change is asserted on its own and then undone, so the rest of
+ * the markup is still compared with the recorded snapshot.
+ */
+function undoSingleDButtonAttrs(html: string): string {
+  expect(html).not.toContain('dx-password-reveal dx-password-reveal');
+  return html.replace(/ dx-password-reveal"/g, ' dx-password-reveal dx-password-reveal"');
+}
+
 describe('DXField markup without affixes', () => {
-  it.each(cases)('is unchanged: %s', async (_name, field, value, options) => {
-    expect(await markupOf(field, value, options ?? {})).toMatchSnapshot();
+  it.each(cases)('is unchanged: %s', async (name, field, value, options) => {
+    let html = await markupOf(field, value, options ?? {});
+    if (name === 'password') {
+      expect(html).toContain(' d-button--icon-only dx-password-reveal"');
+      html = undoSingleDButtonAttrs(html);
+    }
+    expect(html).toMatchSnapshot();
   });
 });

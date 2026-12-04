@@ -7,6 +7,111 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.51.0] - 2026-12-04
+
+### Added
+
+- DXSwitch `plain` (and the `switchPlain` option on a `switch` field):
+  the switch without its filled box, just the label and the toggle in its
+  `onVariant` colours, still as tall as an input. The box stays the
+  default (#244).
+- DButton `underline`: with `variant="link"`, the button reads as a real
+  link (the theme's link colour, underlined) instead of the quiet ghost
+  button. Ignored on other variants (#244).
+
+### Changed
+
+- **A `plaintext` `number`, `percentage` or `currency` field is now one
+  line of text**, like a plaintext field with `append`/`prepend` ("120
+  minutes"): "120", "20%", "£12.50", "£12.50 per kg" (#260). The value reads
+  as the input showed it when blurred (padded to `decimals`, `minorUnits`
+  scaled, an `asFraction` percentage as 0–100), and shows only what that
+  input could hold: a model it would show empty ("abc", `NaN`, `Infinity`,
+  `" 5 "`, an overflowing "1e309") shows nothing, with no "%" or unit on its own, and an empty value
+  keeps its line's height. The digits of all three are tabular figures
+  (`dx-tabular`), including an affixed plaintext number ("120 minutes").
+  **Markup:** there is no input group and no `<input>` any more, so the
+  `.input-group`, `.input-group-text` and `input.form-control-plaintext` of
+  these fields are gone; the value is a
+  `<div class="form-control-plaintext dx-field-affix-plaintext dx-tabular">`
+  (a currency's also carries `dx-currency-input
+  dx-currency-input--plaintext`). Of the attributes passed for the input
+  (`inputProps`, or DXCurrencyInput's own attributes), these reach that
+  text: `class`, `style`, `id`, `title`, `lang`, `dir`, `hidden`, `inert`,
+  `translate`, `data-*`, and the ARIA that names or describes it
+  (`aria-label`, `aria-labelledby`, `aria-describedby`, `aria-hidden`,
+  `aria-live`, …; a camelCase key such as `ariaDescribedby` is written as
+  `aria-describedby`). Everything a control has is dropped: input
+  attributes (`type`, `step`, `min`, `max`, `placeholder`, `readonly`,
+  listeners…), `role`, `tabindex`, and control-state ARIA
+  (`aria-valuenow`/`-valuemin`/`-valuemax`/`-valuetext`, `aria-required`,
+  `aria-readonly`, `aria-invalid`, `aria-disabled`, `aria-expanded`,
+  `aria-controls`, `aria-haspopup`, `aria-autocomplete`,
+  `aria-placeholder`, `aria-multiline`, `aria-activedescendant`), so the
+  text never reads as a focusable widget. `inputProps: { plaintext: true }` renders the text on all three
+  types alike. With no input in the group, the field's label renders as the
+  fieldset's `<legend>` rather than a `<label for>`, as for an affixed
+  plaintext field, and an error-summary click focuses that field group.
+  Editable, `readonly` and `disabled` fields are unchanged; plaintext text,
+  email, url, tel and date fields still render a plaintext `<input>`.
+- **A plaintext field's `prepend` joins the value when it is a prefix
+  symbol**: a single token (no space in it) ending in a Unicode symbol
+  (currency signs, `~`, `+`, `±`, `≈`, `<`, `>`) or in `#` or `@` reads
+  "£120", "R$120", "~3", "#12", "@ada", where 0.49.0 rendered "£ 120". Any
+  other prepend is spaced as before: "approx. 5", "No. 42", "Tel: 0123",
+  "CHF 120", "kr 120", and a phrase ending in a symbol ("Temp ° 5", "Qty +
+  5"). The prepend is trimmed first ("CHF " reads as "CHF"). A negative number after a currency
+  sign puts its minus first ("-£5"); text values are never rearranged
+  (#260).
+- **DXCurrencyInput has a `plaintext` prop** that renders the same text
+  (`plaintext` used to be passed through to the input as an attribute); the
+  `#append` slot follows the amount after a space (#260).
+- An empty plaintext value with `append`/`prepend` keeps the height of a
+  line of text instead of collapsing to its padding (#260).
+- **DXTable's edit/create modal footer stacks when it is narrow** (a
+  phone, or `edit-modal-size="sm"`): each button full width on its own
+  line, Save/Create first, then Cancel, then Delete, and in that order in
+  the DOM, so Tab follows it too. It follows the footer's width, not the
+  screen's; md and wider modals keep the one-row footer (Delete, Cancel,
+  Save), now with a 0.5rem gap between Delete and Cancel, and all three
+  buttons the same height when a long label wraps. While a footer button
+  has focus the layout does not change: resizing or rotating then keeps
+  the old layout (its buttons wrap their labels to fit) until focus moves
+  on, so focus is never lost from under the user. **Markup:** the
+  row is wrapped in a new `.dx-edit-footer-container` and no longer
+  carries `w-100`; there is no empty start `<div>` in create mode or
+  without a `deleteUrl`, so a child or `:first-child` selector written
+  against the old footer no longer matches. Stable classes for styling:
+  `dx-edit-footer` (plus `dx-edit-footer--stacked`),
+  `dx-edit-footer__start`, `dx-edit-footer__end` and
+  `dx-edit-footer__commit` (#244).
+- **Vertical form groups labelled by a `<legend>` sit 3px tighter.** A
+  group with no single input (radio and checkbox groups, switch-list rows,
+  a `value(<key>)` slot, a repeater, every plaintext field without an
+  `<input>`) put its content 3px lower than a field with an input, and its
+  row was 3px taller: the legend kept `.col-form-label`'s bottom padding
+  where a `<label>` has the form-label margin. It now has the label's
+  spacing. This also moves a consumer's own vertical `DFormGroup` without a
+  single input. Horizontal rows do not move (#260).
+
+### Fixed
+
+- DButton applied each consumer attribute twice (an array or object
+  `class` rendered every class name twice). Attributes now reach the
+  button once (#244). The 22 other wrappers that bind `$attrs` on their
+  root the same way (DAccordionItem, DAlert, DBadge, DCard, DCol,
+  DContainer, DDropdownDivider, DDropdownItem, DFormGroup, DFormInput,
+  DFormTextarea, DListGroupItem, DModal, DNav, DNavbarBrand, DNavbarNav,
+  DNavbarToggle, DNavItem, DOffcanvas, DPagination, DRow, DSpinner) now
+  apply them once too. Their rendered markup is unchanged: the repeat only
+  showed as doubled class names on a root with a class of its own, which
+  none of them has yet.
+- A DXForm with `layout: "auto"` or a DXStackingTable that was hidden
+  (`v-show`, an inactive tab, a closed modal) and shown again at a width
+  just above its threshold (within 24px) came back on the narrow layout,
+  where a first render at that width is wide. A hidden container is no
+  longer counted as 0px wide (#244).
+
 ## [0.50.1] - 2026-12-04
 
 ### Fixed

@@ -1121,6 +1121,26 @@ function focusFieldContainer(element: HTMLElement): boolean {
 }
 
 /**
+ * Whether a field's element is a DXField showing its OWN value as static
+ * text (#260: a plaintext number, percentage, currency or affixed field),
+ * which DXField marks on its root as `data-dx-static-value`, and holds
+ * nothing focusable outside its label (bvn's `<legend>` and an info button
+ * in it). Such a field has no control and none can appear, so it skips the
+ * wait for one. A consumer's slot is never marked, so a slot that shows a
+ * preview now and a control later, or a picker button, keeps the wait and
+ * the fallback.
+ */
+function isStaticValueField(element: HTMLElement): boolean {
+    if (!element.hasAttribute("data-dx-static-value")) return false;
+    const candidates = element.querySelectorAll<HTMLElement>(
+        `${EDITABLE_CONTROL}, ${ANY_FOCUSABLE}`,
+    );
+    return Array.from(candidates).every(
+        (candidate) => candidate.closest("legend, label") !== null,
+    );
+}
+
+/**
  * Take the user to an error a summary lists: select its tab, wait for the
  * pane to render, look the field up in the form (its marker, anywhere
  * inside the form's element, a teleport target inside the form included),
@@ -1163,6 +1183,15 @@ async function focusErrorTarget(target: ErrorSummarySelection): Promise<void> {
     }
     const path = element.getAttribute("data-dx-field-key") ?? target.fieldKey;
     scrollFieldIntoView(element);
+
+    // A field showing its value as static text (a plaintext number, currency
+    // or affixed field, #260) has no control and none will appear, so the
+    // wait below would only delay the fallback by a second: its container
+    // (the fieldset, named by its legend) takes focus at once instead.
+    if (isStaticValueField(element)) {
+        if (!focusFieldContainer(element)) focusSelectedTab();
+        return;
+    }
 
     const tryFocus = (control: HTMLElement | null): boolean => {
         if (control === null) return false;

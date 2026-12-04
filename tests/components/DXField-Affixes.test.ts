@@ -283,7 +283,8 @@ describe('DXField append/prepend on text-like fields', () => {
       { handle: 'omnitend' },
     );
     await flush();
-    expect(root.querySelector('.dx-field-affix-plaintext')?.textContent).toBe('@ omnitend');
+    // A symbol prepend sits against the value (#260; it was "@ omnitend").
+    expect(root.querySelector('.dx-field-affix-plaintext')?.textContent).toBe('@omnitend');
   });
 
   it.each([

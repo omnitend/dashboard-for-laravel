@@ -8,7 +8,8 @@
   is purely presentational to this control. A field's `prepend`/`append`
   (resolved by DXField) go to the currency's `append`, or wrap a number or
   percentage in DXFieldAffixGroup; without them each control renders as it
-  did before they existed.
+  did before they existed, except a plaintext field of any of the three,
+  which is one line of text ("120", "20%", "£12.50") since #260.
 -->
 <template>
     <!-- Currency: the DXCurrencyInput leaf (#152) owns the symbol prepend, the
@@ -36,16 +37,25 @@
 
     <!-- Number or percentage with the field's own `prepend`/`append`: the
          input inside a DXFieldAffixGroup. A percentage's trailing cell is
-         its `append`, "%" by default. Only a field WITH an affix takes this
-         branch, so the two below keep their markup. -->
+         its `append`, "%" by default. A plaintext number or percentage
+         always takes this branch, so it shows one line of text ("120",
+         "20%", #260) like an affixed field, not a borderless input (beside a
+         grey "%" cell), in tabular figures like a currency, showing only
+         what the number input could hold. The consumer's global and ARIA
+         `inputProps` reach the text (utils/affixText's `attrsForPlaintext`,
+         the policy DXCurrencyInput uses too). Only those take it, so the
+         two below keep their markup. -->
     <DXFieldAffixGroup
-        v-else-if="hasAffixes"
+        v-else-if="hasAffixes || showsText"
         v-slot="{ describedBy }"
+        :class="showsText ? 'dx-tabular' : undefined"
         :prepend="prepend"
         :append="trailingAffix"
-        :plaintext="isPlaintext"
-        :value="numericInputValue"
+        :plaintext="showsText"
+        :value="showsText ? numberInputText(numericInputValue) : numericInputValue"
+        numeric
         :consumer-described-by="inputProps?.['aria-describedby']"
+        v-bind="showsText ? attrsForPlaintext(inputProps) : {}"
     >
         <DFormInput
             v-model="numericInputValue"
@@ -64,7 +74,7 @@
         />
     </DXFieldAffixGroup>
 
-    <!-- Percentage: numeric input with an affix -->
+    <!-- Percentage (editable, readonly or disabled): numeric input with an affix -->
     <DInputGroup v-else-if="field.type === 'percentage'">
         <DFormInput
             v-model="numericInputValue"
@@ -86,7 +96,7 @@
         </template>
     </DInputGroup>
 
-    <!-- Number -->
+    <!-- Number (editable, readonly or disabled) -->
     <DFormInput
         v-else
         :model-value="modelValue"
@@ -111,6 +121,7 @@ import DFormInput from "../base/DFormInput.vue";
 import DInputGroup from "../base/DInputGroup.vue";
 import DXCurrencyInput from "./DXCurrencyInput.vue";
 import DXFieldAffixGroup from "./DXFieldAffixGroup.vue";
+import { attrsForPlaintext, numberInputText } from "../../utils/affixText";
 import type { FieldDefinition } from "../../types";
 
 interface Props {
@@ -150,6 +161,12 @@ const hasAffixes = computed(
     () =>
         props.field.type !== "currency" &&
         (Boolean(props.prepend) || Boolean(props.append)),
+);
+
+// Text, not an input: the field's `plaintext`, or `inputProps: { plaintext:
+// true }`, which renders text on a currency too (DXCurrencyInput's prop).
+const showsText = computed(
+    () => props.isPlaintext === true || props.inputProps?.plaintext === true,
 );
 
 const trailingAffix = computed(() =>

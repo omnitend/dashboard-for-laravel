@@ -4,6 +4,9 @@ import { h } from 'vue';
 import { BApp } from 'bootstrap-vue-next';
 import DXTable from '../../resources/js/components/extended/DXTable.vue';
 import DXCurrencyInput from '../../resources/js/components/extended/DXCurrencyInput.vue';
+import DXField from '../../resources/js/components/extended/DXField.vue';
+import { useForm } from '../../resources/js/composables/useForm';
+import type { FieldDefinition } from '../../resources/js/types';
 // The BUILT stat card: its value's figures face is a scoped rule.
 import { DXStatCard } from '../../dist/dashboard-for-laravel.js';
 
@@ -102,6 +105,98 @@ describe('tabular figures (#215)', () => {
     await flush();
     const input = screen.container.querySelector('input')!;
     expect(numeric(input)).toContain('tabular-nums');
+  });
+
+  it('a plaintext DXCurrencyInput (#260) lines its digits up: "£1111.11" and "£8000.00" set to one width', async () => {
+    const screen = render({
+      render: () =>
+        h(BApp, {}, () => [
+          h(DXCurrencyInput, { modelValue: 1111.11, plaintext: true, class: 'ones' }),
+          h(DXCurrencyInput, { modelValue: 8000, plaintext: true, class: 'eights' }),
+        ]),
+    });
+    const box = document.createElement('div');
+    document.body.appendChild(box);
+    try {
+      await flush();
+      await loadFigures();
+      const ones = screen.container.querySelector('.ones')!;
+      const eights = screen.container.querySelector('.eights')!;
+      expect(ones.textContent).toBe('£1111.11');
+      expect(eights.textContent).toBe('£8000.00');
+      expect(numeric(ones)).toContain('tabular-nums');
+      // Positive control: the same strings in the body face differ, so an
+      // equal pair below is not a blind ruler.
+      const body = {
+        ones: spanWidth(box, '£1111.11', 'font-family: "Maven Pro"'),
+        eights: spanWidth(box, '£8000.00', 'font-family: "Maven Pro"'),
+      };
+      expect(body.eights - body.ones).toBeGreaterThan(3);
+      expect(Math.abs(textWidth(ones) - textWidth(eights))).toBeLessThan(0.05);
+    } finally {
+      box.remove();
+      screen.unmount();
+    }
+  });
+
+  it('a plaintext number and percentage (#260) line their digits up too', async () => {
+    const plaintextField = (key: string, type: string, value: number) =>
+      h(DXField, {
+        field: { key, type, label: key, plaintext: true } as FieldDefinition,
+        form: useForm({ [key]: value }),
+      });
+    const screen = render({
+      render: () =>
+        h(BApp, {}, () => [
+          plaintextField('ones', 'number', 1111),
+          plaintextField('eights', 'number', 8000),
+          plaintextField('onesRate', 'percentage', 11.1),
+          plaintextField('eightsRate', 'percentage', 80.8),
+        ]),
+    });
+    try {
+      await flush();
+      await loadFigures();
+      const text = (key: string) =>
+        screen.container.querySelector(`[data-dx-field-key="${key}"] .dx-field-affix-plaintext`)!;
+      expect(text('ones').textContent).toBe('1111');
+      expect(text('eightsRate').textContent).toBe('80.8%');
+      // Positive control: the same text in a non-tabular element beside them
+      // (the field's own label, in the body face) differs in width, so an
+      // equal pair below is not a blind ruler.
+      const label = screen.container.querySelector('[data-dx-field-key="ones"] .dx-field-label__text')!;
+      expect(getComputedStyle(label).fontVariantNumeric).not.toContain('tabular-nums');
+      const control = { ones: spanWidth(label, '1111', ''), zeros: spanWidth(label, '8000', '') };
+      expect(control.zeros - control.ones).toBeGreaterThan(2);
+      expect(Math.abs(textWidth(text('ones')) - textWidth(text('eights'))), 'number').toBeLessThan(0.05);
+      expect(Math.abs(textWidth(text('onesRate')) - textWidth(text('eightsRate'))), 'percentage').toBeLessThan(0.05);
+    } finally {
+      screen.unmount();
+    }
+  });
+
+  it('a plaintext number in a heading keeps the display face for its letters', async () => {
+    const screen = render({
+      render: () =>
+        h(BApp, {}, () =>
+          h('h3', [
+            h(DXField, {
+              field: { key: 'notice', type: 'number', label: 'Notice', append: 'minutes', plaintext: true } as FieldDefinition,
+              form: useForm({ notice: 120 }),
+            }),
+          ]),
+        ),
+    });
+    try {
+      await flush();
+      const text = screen.container.querySelector('.dx-field-affix-plaintext')!;
+      expect(text.classList.contains('dx-tabular')).toBe(true);
+      const family = getComputedStyle(text).fontFamily;
+      expect(family).toContain('DX Figures');
+      expect(family).toContain('Poppins');
+    } finally {
+      screen.unmount();
+    }
   });
 
   it('a `tabular: true` column gets tabular figures on its cells and header; others do not', async () => {

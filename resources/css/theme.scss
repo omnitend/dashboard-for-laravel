@@ -1912,6 +1912,31 @@ fieldset:disabled .input-group > .btn.dx-password-reveal {
   }
 }
 
+// A vertical form group whose content has no single input (radio and
+// checkbox groups, a value slot, a repeater, plaintext text) gets its label
+// as a `<legend>` from bvn's BFormGroup, classed `col-form-label pt-0`. That
+// leaves `.col-form-label`'s bottom padding (an input's padding plus border,
+// 11px at the 16px base) under it, where a `<label>` has `.form-label`'s
+// 8px margin: every legend row's content sat 3px lower than an input row's.
+// A legend directly in the group is the vertical case (horizontal rows wrap
+// it in `.row`, where the padding is what centres it on the control), so
+// this gives it a label's spacing.
+.b-form-group > legend.col-form-label.pt-0 {
+  padding-bottom: 0;
+  margin-bottom: $form-label-margin-bottom;
+}
+
+// The plaintext value with its unit (DXFieldAffixGroup's text: an affixed
+// field, a plaintext percentage or currency, #260). An empty value shows no
+// text, but keeps its line: a zero-width space as generated content gives
+// the element a line box, so the row is as tall as with a value (the
+// borderless input it replaced always had one) and, in a horizontal form,
+// a text baseline to sit on the label's (an empty block's synthesised
+// baseline is its bottom edge, which would push the label down).
+.dx-field-affix-plaintext:empty::before {
+  content: "\200b";
+}
+
 // A field's `prepend`/`append` unit (DXFieldAffixGroup): the same rule as the
 // currency input above, so a long unit wraps rather than crushing the value.
 .dx-field-affix {
@@ -2103,6 +2128,22 @@ $dx-stack-fill: ':is(#{$dx-stack-controls}):not(button, .btn), :not(button, .btn
   }
 }
 
+// DButton `underline` (#244): a link-variant button that reads as a real link
+// (the theme's navy link colour, underlined, hovering as links do) for an
+// inline action that would otherwise read as plain text. DButton adds the
+// class only with `variant="link"`. Disabled keeps the neutral grey text: the
+// disabled rule below paints `--bs-btn-disabled-color`, not these.
+.btn-link.dx-btn-link--underline {
+  --bs-btn-color: var(--bs-link-color);
+  --bs-btn-hover-color: var(--bs-link-hover-color);
+  --bs-btn-active-color: var(--bs-link-hover-color);
+  text-decoration: underline;
+
+  &:hover {
+    background-color: transparent;
+  }
+}
+
 // Disabled buttons: one neutral treatment whatever the variant. Bootstrap's is
 // opacity alone (0.65), so a disabled butter-yellow warning or lime success
 // button kept its colour and still looked pressable. Light grey fill, grey
@@ -2159,6 +2200,50 @@ fieldset:disabled .btn {
   --bs-btn-disabled-bg: var(--bs-btn-bg);
   --bs-btn-disabled-color: var(--bs-btn-color);
   --bs-btn-disabled-border-color: var(--bs-btn-border-color);
+}
+
+// ----------------------------------------------------------------------------
+// DXTable edit/create modal footer (#244)
+// ----------------------------------------------------------------------------
+// Delete on the left, Cancel and the commit button on the right, until the
+// footer is narrow; then each button is full width on its own line, commit
+// first, Cancel, Delete last. DXTableEditorModal measures the footer and sets
+// `.dx-edit-footer--stacked` (threshold and reasoning there); it also puts the
+// buttons in that order in the DOM, so these rules only lay them out. Global
+// (not scoped in the component) because BModal teleports the footer.
+
+// A gap between the Delete group and the Cancel/commit group, so long labels
+// cannot bring Delete up against Cancel; the same 0.5rem as between Cancel
+// and the commit button, and between the stacked buttons.
+.dx-edit-footer {
+  gap: 0.5rem;
+}
+
+// Without a Delete button there is no start group: the auto margin keeps the
+// end group on the right, as the empty group used to.
+.dx-edit-footer__end {
+  margin-inline-start: auto;
+}
+
+// A flex box like the end group, so Delete stretches to the row's height as
+// Cancel and the commit button do: with a long item name a wrapped label
+// made Delete shorter (70px) than its neighbours (118px). Labels on one
+// line are unaffected (every button is already the same height).
+.dx-edit-footer__start {
+  display: flex;
+}
+
+.dx-edit-footer--stacked {
+  flex-direction: column;
+
+  .dx-edit-footer__end {
+    flex-direction: column;
+    margin-inline-start: 0;
+  }
+
+  .btn {
+    width: 100%;
+  }
 }
 
 // ----------------------------------------------------------------------------

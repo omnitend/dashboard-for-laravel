@@ -19,9 +19,18 @@
   For a form field, prefer a `DXField`/`DXForm` `type: 'switch'`; reach for
   `DXSwitch` directly when you want the styled toggle outside a form. Pass a
   `label` prop for simple text, or the default slot for richer label content.
+
+  `plain` drops the box (no border, tint or padding): just the label and the
+  toggle, still as tall as an input, the toggle in its `onVariant` colours.
 -->
 <template>
-  <div class="dx-switch" :class="[`dx-switch--${onVariant}`, { 'dx-switch--on': isOn, 'dx-switch--sm': size === 'sm' }]">
+  <div
+    class="dx-switch"
+    :class="[
+      plain ? 'dx-switch--plain' : `dx-switch--${onVariant}`,
+      { 'dx-switch--on': isOn, 'dx-switch--sm': size === 'sm' },
+    ]"
+  >
     <!-- For the neutral variant, tag the inner `.form-switch` with
          `switch-neutral` so the global theme restores grey-off / primary-on for
          the toggle itself (the box styling below handles the wrapper). -->
@@ -71,11 +80,22 @@ interface Props {
    * height so a switch lines up with inputs beside it.
    */
   size?: "sm";
+  /**
+   * Drop the filled box: no border, no background tint, no box padding, just
+   * the label (in the normal label colour) and the toggle, still as tall as an
+   * input so it lines up in a form row. The toggle keeps its `onVariant`
+   * colours: a lime/magenta track for `"success"`, primary/grey for
+   * `"neutral"`. For a form where a row of tinted boxes is too loud. The
+   * filled box stays the default.
+   * @default false
+   */
+  plain?: boolean;
 }
 
 const props = withDefaults(defineProps<Props>(), {
   modelValue: false,
   onVariant: "success",
+  plain: false,
 });
 
 const emit = defineEmits<{
@@ -109,8 +129,8 @@ defineOptions({
 <style scoped>
 /* A compact "filled box" toggle, sized to its content — it doesn't stretch to
    fill the form row — but matching standard input height so it lines up with
-   sibling text/select fields. Colour-codes its state: a neutral box when off, a
-   filled primary box when on. The label sits on the left and the toggle on the
+   sibling text/select fields. Colour-codes its state (see the
+   variant rules below). The label sits on the left and the toggle on the
    right. Renders the underlying `.form-check` (from the switch checkbox) as the
    box. `justify-content: space-between` on a full-width box used to leave a wide
    unclickable gap between the label and the toggle (only the tiny toggle itself
@@ -152,6 +172,19 @@ defineOptions({
   padding: 0.25rem 0.625rem;
 }
 
+/* Plain (#244): no box. Same height floor and gap, so it still lines up with
+   an input beside it; the label takes the normal label colour. The root carries
+   no `dx-switch--success`/`--neutral` class when plain, so none of the box or
+   muted-pill rules below apply and the toggle is the theme's own `.form-switch`
+   (lime on / light magenta off, or primary/grey with `.switch-neutral`).
+   After the `--sm` rule so a plain compact switch drops the padding too. */
+.dx-switch--plain :deep(.form-check) {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background-color: transparent;
+}
+
 /* Label on the left, toggle on the right (DOM order is input then label). */
 .dx-switch :deep(.form-check-label) {
   order: 1;
@@ -159,6 +192,10 @@ defineOptions({
   color: var(--bs-secondary-color);
   cursor: pointer;
   transition: color 0.15s ease-in-out;
+}
+
+.dx-switch--plain :deep(.form-check-label) {
+  color: var(--bs-body-color);
 }
 
 .dx-switch :deep(.form-check-input) {

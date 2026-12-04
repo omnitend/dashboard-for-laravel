@@ -289,7 +289,7 @@ defineOptions({
 **Key Patterns:**
 1. **Dynamic slot forwarding**: Use `v-for="(_, name) in $slots"` to forward all slots
 2. **Attribute inheritance**: Use `v-bind="$attrs"` to pass through all props
-3. **inheritAttrs: false**: Prevent automatic attribute inheritance for better control
+3. **inheritAttrs: false**: Prevent automatic attribute inheritance for better control. Required whenever the root binds `$attrs` (otherwise Vue applies them twice, doubling class tokens once the root has a class of its own, as DButton did); `tests/components/attrs-root-bind-guard.test.ts` fails on any SFC that forgets it.
 
 ### DXDashboardSidebar
 
@@ -382,8 +382,8 @@ because its layout CSS hides `.dashboard-sidebar` unless `<html>` has
 `'false'`. Pinned by `tests/components/DXDashboard.default-open.test.ts`.
 
 DModal is likewise full screen below `sm` by default (`fullscreen="sm"`),
-except `size="sm"`; an explicit `fullscreen` wins because `$attrs` fall
-through onto the root BModal after its own bindings.
+except `size="sm"`; an explicit `fullscreen` wins because the template binds
+`$attrs` onto BModal after its own bindings.
 
 **Styling Notes:**
 - Uses CSS variables for colours (`var(--bs-dark)`, `var(--bs-nav-link-color)`)
@@ -750,10 +750,43 @@ the snapshot to make it pass. The group itself is the internal
 `plaintext` renders one line of text, "120 minutes", not a group around a
 borderless input). Currency forwards `append` to DXCurrencyInput (before
 `v-bind="inputProps"`, so `inputProps.append` still wins) and ignores
-`prepend`; a percentage's `append` replaces its "%". Percentage and
-currency WITHOUT an affix keep their old plaintext rendering (input-group
-cells around a borderless input), which is why their plaintext still
-differs from an affixed field's.
+`prepend`; a percentage's `append` replaces its "%". **Plaintext
+number, percentage and currency are text too, affix or not (#260)**: a
+plaintext number or percentage takes DXNumericField's affix branch ("%" is
+a percentage's trailing unit) with `dx-tabular`, and DXCurrencyInput's
+`plaintext` PROP renders DXFieldAffixGroup's text ("£12.50", plus `append`)
+with `dx-tabular`, bypassing the input machinery (no input, listeners or
+live region). DXFieldAffixGroup's text is the ONE plaintext rendering
+for a value with a unit: don't add another. `utils/affixText.ts` holds
+the shared rules, used by both: `attrsForPlaintext` (an ALLOW rule: a few
+global attributes, `data-*`, and all ARIA except a documented control-state
+set, camelCase ARIA written kebab-case; `role` and `tabindex` dropped, so
+the text is never a focusable widget), `numberInputText` (show only what
+`<input type="number">` would: "abc"/NaN/" 5 "/"1e309" show empty), and the
+joining. A prepend is SPACED by default ("approx. 5", "No. 42", "Tel:
+0123", "CHF 12.50", "Temp ° 5", the 0.49.0 behaviour); it joins only when
+the TRIMMED prepend is one token ending in `\p{S}` or `#`/`@` ("£120",
+"#12", "@ada"). The minus
+moves first ("-£5") only for a caller-declared numeric value after a
+currency sign (`\p{Sc}`), never sniffed from text. An append starting
+with "%" joins, any other is spaced. `inputProps: { plaintext: true }`
+renders text on number/percentage too (`showsText`), as it does on
+currency. DXForm's `focusErrorTarget` sends a field DXField marks
+`data-dx-static-value` (its OWN plaintext numeric/affix text, never a
+`value` slot) that holds nothing focusable outside its legend straight to
+its fieldset (`focusFieldContainer`) instead of the ~1s wait for a control
+(`isStaticValueField`); a slot showing the same class keeps the wait, since
+its control may mount later. Plaintext text-family and date fields
+still render a plaintext `<input>`. With no input registered, BFormGroup
+renders the label as the fieldset's `<legend>` (`col-form-label pt-0`);
+in a VERTICAL group theme.scss gives that legend a label's spacing
+(`.b-form-group > legend.col-form-label.pt-0`: no bottom padding, the
+form-label margin), which every legend row needed (it sat 3px low); a
+horizontal legend is inside `.row` and keeps the padding. An empty value
+keeps a line via `.dx-field-affix-plaintext:empty::before` (a zero-width
+space). The snapshot entries "number, plaintext", "percentage, plaintext"
+and "currency, plaintext" were re-recorded for #260; every other entry is
+still the 0.48.2 markup. Pinned by `DXField-PlaintextNumeric.test.ts`.
 
 ### DXBasicForm
 
@@ -903,6 +936,34 @@ interceptor-dependent consumers. When changing how DXTable *sends* requests,
 check that the adapter seam still covers what interceptors used to. A
 bare-array response renders rows with no pager (never a silently empty table);
 plan: `plans/2026-07-20-dxtable-033-provider-contract-regression.md`.
+
+**Edit modal footer (#244):** DXTableEditorModal's buttons stack below a
+FOOTER width of 432px (27rem; `EDIT_FOOTER_STACK_BELOW_PX`, between a 430px
+phone's full-screen footer, 398px, and a 500px md modal's, 466px). ONE
+owner: `useContainerWidth` on `.dx-edit-footer-container` (stacked until
+measured, 24px band) sets `.dx-edit-footer--stacked` AND the DOM order
+(stacked: commit, Cancel, Delete; wide: Delete, Cancel, commit), so Tab
+order matches the screen. Not a `@container` query: CSS cannot change DOM
+order, and two owners could disagree. The width is the DESIRED layout;
+the applied one (class and order together) follows it at once EXCEPT
+while focus is inside the footer, where it is held until focus leaves
+(`focusout`, checked a task later so a window blur keeps it held) or the
+modal closes/reopens. Reason: a reorder moves the focused button, which
+blurs it, and restoring focus afterwards fails in a real modal because
+bvn's focus-trap sees the moved node as removed and focuses `.modal`
+after Vue's patch (rounds 2-3 restored focus and passed only because the
+tests stubbed Transition, so `shown` never fired and the trap was off;
+every footer test now uses real transitions and proves the trap first).
+Styles global (BModal teleports). BModal keeps the footer mounted while closed, which is why
+`useContainerWidth` treats an entry whose content AND border boxes are 0 by
+0 (not rendered) as UNMEASURED:
+it publishes nothing and the next real width is judged without the
+hysteresis band, or a band-width footer was wide on the first open and
+stacked on the next (DXForm `auto` and DXStackingTable had the same latch
+through a hidden pane). Pinned by `DXTableEditorModal-Footer.test.ts`
+(real Tab presses, per-frame no-flash checks on the first and second open
+including a band width, the held layout both ways) and
+`container-width-hidden.test.ts`.
 
 ## Composables
 

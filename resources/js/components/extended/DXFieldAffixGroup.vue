@@ -12,13 +12,19 @@
   - `plaintext`: the value followed by the unit as one line of static text,
     "120 minutes". An input group around a borderless input would leave the
     unit at the far edge of the row in a grey box. An empty value shows
-    neither, rather than a unit with nothing to qualify.
+    neither, rather than a unit with nothing to qualify. A prefix symbol
+    sits against the value, anything else is spaced ("£120", "approx. 120";
+    see utils/affixText). This is the library's ONE plaintext rendering for a
+    value with or without a unit: a plaintext number ("120"), percentage
+    ("20%") and DXCurrencyInput ("£12.50") use it too (#260).
 -->
 <template>
     <div
         v-if="plaintext"
         class="form-control-plaintext dx-field-affix-plaintext"
-    >{{ plaintextText }}</div>
+    ><template v-if="$slots.append">{{ valueWithPrepend }}<template v-if="valueWithPrepend !== ''">{{ " " }}<!--
+          @slot Plaintext only: content after the value, in place of the `append` text (DXCurrencyInput passes its own `#append` slot here).
+        --><slot name="append" /></template></template><template v-else>{{ valueWithUnits }}</template></div>
     <DInputGroup v-else class="dx-field-affix">
         <template v-if="prepend" #prepend>
             <span :id="prependId" class="input-group-text">{{ prepend }}</span>
@@ -37,6 +43,7 @@
 <script setup lang="ts">
 import { computed, useId } from "vue";
 import DInputGroup from "../base/DInputGroup.vue";
+import { withAppendText, withPrependText } from "../../utils/affixText";
 
 interface Props {
     /** Resolved leading text. Empty or undefined: no leading cell. */
@@ -53,6 +60,10 @@ interface Props {
 
     /** The consumer's own `aria-describedby` (from `inputProps`), kept first. */
     consumerDescribedBy?: string;
+
+    /** The value is a number's text (plaintext only): a negative's minus
+     *  goes before a currency-sign prepend, "-£5". */
+    numeric?: boolean;
 }
 
 const props = defineProps<Props>();
@@ -70,15 +81,14 @@ const describedBy = computed<string | undefined>(() => {
     return ids.length > 0 ? ids.join(" ") : undefined;
 });
 
-const plaintextText = computed(() => {
+// The plaintext line, from props only (an `append` slot is chosen in the
+// template, which re-runs whenever the slot comes or goes): "£120" but
+// "approx. 120"; "20%" but "120 minutes" (utils/affixText).
+const valueWithPrepend = computed(() => {
     const value = props.value;
-    if (value === null || value === undefined || value === "") return "";
-    let text = String(value);
-    if (props.prepend) text = `${props.prepend} ${text}`;
-    // "20%", not "20 %": a percent sign sits against its number.
-    if (props.append) {
-        text += props.append.startsWith("%") ? props.append : ` ${props.append}`;
-    }
-    return text;
+    if (value === null || value === undefined) return "";
+    return withPrependText(props.prepend, String(value), { numeric: props.numeric });
 });
+
+const valueWithUnits = computed(() => withAppendText(valueWithPrepend.value, props.append));
 </script>

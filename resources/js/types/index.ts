@@ -247,6 +247,14 @@ export interface FieldDefinition {
      */
     switchVariant?: "success" | "neutral";
 
+    /**
+     * For `switch` fields: render the switch without its filled box (no
+     * border, tint or padding), just the toggle in its `switchVariant`
+     * colours and the label. See DXSwitch `plain` (#244). The box is the
+     * default. Not used by `switch-list`, whose rows have no box.
+     */
+    switchPlain?: boolean;
+
     /** CSS class for the form group */
     class?: string;
 
@@ -607,6 +615,7 @@ export interface SwitchFieldDef extends BaseFieldDef {
     textWhenTrue?: MaybeFn<string>;
     textWhenFalse?: MaybeFn<string>;
     switchVariant?: "success" | "neutral";
+    switchPlain?: boolean;
 }
 
 /** `switch-list` — a labelled toggle row per option; model is an array. */

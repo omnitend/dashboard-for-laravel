@@ -1239,6 +1239,12 @@ Enable deletion with the `deleteUrl` prop:
 
 **Features:**
 - Delete button appears in modal footer (red/danger variant)
+- When the modal's footer is narrow (a phone, where the modal is full screen,
+  or `edit-modal-size="sm"`), the buttons stack full width: Save/Create first,
+  then Cancel, then Delete. It follows the footer's width, not the screen's.
+  Tab moves through the buttons in the order they are shown, in both layouts.
+  While one of the buttons has focus the layout does not change (so focus is
+  never lost); a resize or rotation then applies once focus moves on
 - Confirmation dialog before deletion
 - Success/error toasts with server messages
 - Table auto-refreshes after successful deletion

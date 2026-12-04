@@ -36,12 +36,21 @@ button behaviours:
 | `icon` | `string` | — | Leading [Bootstrap Icons](https://icons.getbootstrap.com/) glyph name, e.g. `icon="save"` renders `<i class="bi bi-save">`. |
 | `iconOnly` | `boolean` | `false` | Square icon control at the standard height for its size, including inherited input-group sizing. Provide `aria-label`. Takes precedence over `block`; loading replaces the icon without changing dimensions. |
 | `block` | `boolean` | `false` | Full-width button (the BS5 replacement for the dropped `.btn-block`). |
+| `underline` | `boolean` | `false` | With `variant="link"`, render as a real link: the theme's link colour (`--bs-link-color`), underlined, hovering as links do. Without it a link button is a quiet "ghost" (body colour, no underline, grey hover surface). Ignored on every other variant, including `link-*`. Disabled, it is grey text like any disabled link button. |
 | `spinnerDelay` | `number` | `500` | Anti-flash: how long `loading` must hold before the spinner appears, so fast actions never flicker one in. |
 | `minSpinnerTime` | `number` | `100` | Anti-flash: minimum time the spinner stays once shown, so it never strobes. |
 
 The Bootstrap Icons font ships with the library's theme CSS, so `icon` works
 without wiring up your own icon set. Any glyph from the
 [Bootstrap Icons catalogue](https://icons.getbootstrap.com/) is valid.
+
+A `variant="link"` button is a quiet tertiary action by default: body
+colour, no underline, a faint surface on hover. Inline in text that reads as
+plain words, so add `underline` when the action should look clickable:
+
+```vue
+<p>Payment received. <DButton variant="link" underline @click="openInvoice">View invoice</DButton></p>
+```
 
 For a save button that confirms in place ("✓ Saved" until the form changes),
 use [DXSaveButton](/components/extended/DXSaveButton), which builds on

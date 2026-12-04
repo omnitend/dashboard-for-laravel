@@ -204,32 +204,62 @@
                 :other-title="errorSummaryOtherTitle"
                 @select-target="innerForm?.focusErrorTarget($event)"
             />
-            <div class="d-flex justify-content-between w-100">
-                <div>
-                    <DButton
-                        v-if="deleteUrl && !isCreateMode"
-                        variant="danger"
-                        :loading="pendingAction === 'delete'"
-                        loading-text="Deleting..."
-                        :disabled="form?.processing || loading"
-                        @click="emit('delete')"
-                    >
-                        {{ deleteLabel }}
-                    </DButton>
-                </div>
-                <div class="d-flex gap-2">
-                    <DButton variant="secondary" @click="close">
-                        Cancel
-                    </DButton>
-                    <DButton
-                        variant="primary"
-                        :loading="pendingAction === 'save'"
-                        :loading-text="isCreateMode ? 'Creating...' : 'Saving...'"
-                        :disabled="form?.processing || loading"
-                        @click="emit('save')"
-                    >
-                        {{ isCreateMode ? createLabel : saveLabel }}
-                    </DButton>
+            <!-- The actions (#244). One owner decides the layout:
+                 `footerStacked` (below), the measured width, held while a
+                 footer button has focus. Wide:
+                 Delete on the left, Cancel and the commit button on the
+                 right. Narrow (a phone, or a small modal on a wide screen):
+                 one full-width button per line, commit first, then Cancel,
+                 then Delete. The DOM order follows the layout, so Tab order
+                 always matches what is on screen; keyed v-for, so Vue MOVES
+                 the buttons rather than remounting them. Styles are global
+                 (theme.scss) because BModal teleports this markup. No start
+                 group without a Delete button; the end group keeps to the
+                 right by its own auto margin. -->
+            <div
+                ref="footerContainer"
+                class="dx-edit-footer-container w-100"
+                @focusout="onFooterFocusOut"
+            >
+                <div
+                    class="dx-edit-footer d-flex justify-content-between"
+                    :class="{ 'dx-edit-footer--stacked': footerStacked }"
+                >
+                    <template v-for="group in footerGroupOrder" :key="group">
+                        <div v-if="group === 'start'" class="dx-edit-footer__start">
+                            <DButton
+                                variant="danger"
+                                :loading="pendingAction === 'delete'"
+                                loading-text="Deleting..."
+                                :disabled="form?.processing || loading"
+                                @click="emit('delete')"
+                            >
+                                {{ deleteLabel }}
+                            </DButton>
+                        </div>
+                        <div v-else class="dx-edit-footer__end d-flex gap-2">
+                            <template v-for="action in endActionOrder" :key="action">
+                                <DButton
+                                    v-if="action === 'cancel'"
+                                    variant="secondary"
+                                    @click="close"
+                                >
+                                    Cancel
+                                </DButton>
+                                <DButton
+                                    v-else
+                                    class="dx-edit-footer__commit"
+                                    variant="primary"
+                                    :loading="pendingAction === 'save'"
+                                    :loading-text="isCreateMode ? 'Creating...' : 'Saving...'"
+                                    :disabled="form?.processing || loading"
+                                    @click="emit('save')"
+                                >
+                                    {{ isCreateMode ? createLabel : saveLabel }}
+                                </DButton>
+                            </template>
+                        </div>
+                    </template>
                 </div>
             </div>
         </template>
@@ -237,7 +267,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref, useSlots } from "vue";
+import { computed, ref, useSlots, watch } from "vue";
 import DModal from "../base/DModal.vue";
 import DButton from "../base/DButton.vue";
 import DSpinner from "../base/DSpinner.vue";
@@ -246,6 +276,7 @@ import DXFormErrorSummary from "./DXFormErrorSummary.vue";
 import type { EditTab } from "./DXTable.vue";
 import type { LabelCols } from "../../types";
 import { titleCaseItemName } from "../../utils/itemNameCase";
+import { useContainerWidth } from "../../composables/useContainerWidth";
 
 interface Props {
     /** Whether the modal is open (v-model:show). */
@@ -300,6 +331,80 @@ interface Props {
 }
 
 const props = defineProps<Props>();
+
+/**
+ * The footer stacks below this container width: 27rem at the theme's 16px
+ * base. A 430px phone's full-screen modal leaves 398px for the actions and a
+ * 500px (md) modal 466px, so this stacks every phone and an `sm` modal and
+ * keeps md and wider on one row.
+ */
+const EDIT_FOOTER_STACK_BELOW_PX = 432;
+
+const footerContainer = ref<HTMLElement | null>(null);
+
+// The width decides the DESIRED layout. Like DXForm's auto layout and
+// DXStackingTable: stacked until measured (`initialWidth` 0, also the SSR
+// render), and a 24px band so a scrollbar appearing because the stacked
+// footer is taller cannot flip it back. The first measurement arrives in the
+// ResizeObserver delivery of the frame the footer is first laid out, and Vue
+// patches in that delivery's microtasks, before the frame paints, so a wide
+// modal never paints stacked.
+const { isBelow: footerWantsStacked } = useContainerWidth(footerContainer, {
+    threshold: EDIT_FOOTER_STACK_BELOW_PX,
+    hysteresis: 24,
+});
+
+/**
+ * The APPLIED layout, the one owner of "stacked": the template's DOM order and
+ * theme.scss's `.dx-edit-footer--stacked` rules both read it.
+ *
+ * It follows the desired layout at once, EXCEPT while focus is inside the
+ * footer: a new layout reorders the buttons, and moving a focused node blurs
+ * it. Restoring focus afterwards does not work in a real modal: BModal's focus
+ * trap sees the move as a removal and focuses the dialog after Vue's patch.
+ * So with a footer button focused (a phone rotated, a window resized) the old
+ * layout stays until focus leaves the footer, and then the new one applies.
+ */
+const footerStacked = ref<boolean>(footerWantsStacked.value);
+
+const focusIsInFooter = (): boolean => {
+    if (typeof document === "undefined") return false;
+    const active = document.activeElement;
+    return active !== null && footerContainer.value?.contains(active) === true;
+};
+
+function applyFooterLayout(): void {
+    if (footerStacked.value !== footerWantsStacked.value && !focusIsInFooter()) {
+        footerStacked.value = footerWantsStacked.value;
+    }
+}
+
+// `sync`, so the applied layout changes in the same tick as the measurement
+// (the no-flash guarantee above holds for the applied layout too).
+watch(footerWantsStacked, applyFooterLayout, { flush: "sync" });
+
+// Focus leaving the footer releases a held layout. Checked after the event:
+// during `focusout` the new focus is not set yet, and when the WINDOW loses
+// focus `focusout` fires while the button stays the active element (still
+// held, so nothing moves under it when the window comes back).
+function onFooterFocusOut(): void {
+    setTimeout(applyFooterLayout, 0);
+}
+
+// Closing (hidden, so no more measurements) or reopening the modal also
+// applies whatever is pending, in case focus left without a `focusout`.
+watch(() => props.show, () => applyFooterLayout());
+
+/** Delete group, then the Cancel/commit group; reversed when stacked. */
+const footerGroupOrder = computed<Array<"start" | "end">>(() => {
+    if (!props.deleteUrl || props.isCreateMode) return ["end"];
+    return footerStacked.value ? ["end", "start"] : ["start", "end"];
+});
+
+/** Cancel then commit on one row; commit first when stacked. */
+const endActionOrder = computed<Array<"cancel" | "commit">>(() =>
+    footerStacked.value ? ["commit", "cancel"] : ["cancel", "commit"],
+);
 
 /** The inner form: its resolved error rows, and focusing an errored field. */
 const innerForm = ref<InstanceType<typeof DXForm> | null>(null);
