@@ -92,7 +92,7 @@ function undoPasswordFieldChanges(html: string): string {
       '$1',
     )
     .replace(/<div class="input-group dx-password-field__group"/g, '<div class="input-group"')
-    .replace(/ d-button--icon-only dx-password-reveal dx-password-reveal"/g, '"');
+    .replace(/ d-button--icon-only dx-password-reveal"/g, '"');
 }
 
 const goldenFields: FieldDefinition[] = [
@@ -125,12 +125,14 @@ describe('password-actions: an unused slot adds nothing', () => {
     // group now sits in a `.dx-password-field` wrapper (the box a
     // `password-actions` slot wraps inside), and the eye is an icon-only
     // square styled as part of the input (`dx-password-reveal`). The class
-    // appears twice because DButton both binds `$attrs` and inherits them.
+    // appeared twice until #244, when DButton stopped both binding `$attrs`
+    // and inheriting them; it appears once now.
     // Two fields here have an eye (password, h); the others must not change.
     for (const rendered of [html, revealedHtml]) {
       expect(rendered.match(/<div class="dx-password-field">/g)).toHaveLength(2);
       expect(rendered.match(/<div class="input-group dx-password-field__group" role="group">/g)).toHaveLength(2);
-      expect(rendered.match(/ d-button--icon-only dx-password-reveal dx-password-reveal"/g)).toHaveLength(2);
+      expect(rendered.match(/ d-button--icon-only dx-password-reveal"/g)).toHaveLength(2);
+      expect(rendered).not.toContain('dx-password-reveal dx-password-reveal');
     }
     // Everything else is still 0.46.0's markup, byte for byte: with exactly
     // those changes undone, the golden matches.

@@ -30,6 +30,13 @@ import DSpinner from "./DSpinner.vue";
 
 const slots = useSlots();
 
+// The template binds `$attrs` onto BButton itself (after DButton's own
+// classes), so Vue must not ALSO fall them through onto the root: that
+// applied every attribute twice and repeated array/object class tokens.
+defineOptions({
+  inheritAttrs: false,
+});
+
 type LinkVariant =
   | "link-primary"
   | "link-secondary"

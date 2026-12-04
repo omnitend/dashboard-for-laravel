@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { page } from 'vitest/browser';
+import { page, userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-vue';
 import { h } from 'vue';
 import { BApp } from 'bootstrap-vue-next';
@@ -31,7 +31,11 @@ const editFields = [
   { key: 'slug', type: 'text', label: 'Slug' },
 ];
 
-const renderTable = (extraProps: Record<string, unknown> = {}) =>
+// Real transitions where a test needs the modal's `.show` (opacity) state or
+// its focus handling; the default render stubs them.
+const REAL_TRANSITIONS = { global: { stubs: { transition: false, 'transition-group': false } } };
+
+const renderTable = (extraProps: Record<string, unknown> = {}, renderOptions: Record<string, unknown> = {}) =>
   render({
     render: () =>
       h(BApp, {}, () =>
@@ -46,7 +50,7 @@ const renderTable = (extraProps: Record<string, unknown> = {}) =>
           ...extraProps,
         }),
       ),
-  });
+  }, renderOptions);
 
 const modalButton = (label: string) => {
   const button = Array.from(document.querySelectorAll<HTMLElement>('.modal .modal-footer .btn')).find(
@@ -55,6 +59,9 @@ const modalButton = (label: string) => {
   expect(button, `footer button "${label}"`).toBeTruthy();
   return button!;
 };
+
+const footerButtonLabels = () =>
+  Array.from(document.querySelectorAll('.modal .modal-footer .btn')).map((button) => button.textContent?.trim());
 
 const footerElement = () => {
   const footer = document.querySelector<HTMLElement>('.modal .modal-footer');
@@ -88,16 +95,16 @@ async function settle() {
   }
 }
 
-async function openEdit(extraProps: Record<string, unknown> = {}) {
-  const screen = renderTable(extraProps);
+async function openEdit(extraProps: Record<string, unknown> = {}, renderOptions: Record<string, unknown> = {}) {
+  const screen = renderTable(extraProps, renderOptions);
   await flush();
   (screen.container.querySelector('tbody tr') as HTMLElement).click();
   await settle();
   return screen;
 }
 
-async function openCreate(extraProps: Record<string, unknown> = {}) {
-  const screen = renderTable(extraProps);
+async function openCreate(extraProps: Record<string, unknown> = {}, renderOptions: Record<string, unknown> = {}) {
+  const screen = renderTable(extraProps, renderOptions);
   await flush();
   const newButton = Array.from(screen.container.querySelectorAll('button')).find(
     (button) => button.textContent?.trim() === 'New Category',
@@ -135,10 +142,8 @@ describe('DXTableEditorModal footer: stacked when narrow (#244)', () => {
     // One per line, in this order, without overlapping.
     expect(cancel.top).toBeGreaterThanOrEqual(commit.bottom);
     expect(remove.top).toBeGreaterThanOrEqual(cancel.bottom);
-    // The reorder is visual only: DOM (and so Tab) order stays Delete,
-    // Cancel, commit, as on the one-row footer.
-    expect(Array.from(document.querySelectorAll('.modal .modal-footer .btn')).map((button) => button.textContent?.trim()))
-      .toEqual(['Delete Category', 'Cancel', 'Save Category']);
+    // The DOM follows the layout (Tab order is pinned separately below).
+    expect(footerButtonLabels()).toEqual(['Save Category', 'Cancel', 'Delete Category']);
   });
 
   it('stacks on a phone in create mode with no empty space where Delete would be', async () => {
@@ -155,8 +160,7 @@ describe('DXTableEditorModal footer: stacked when narrow (#244)', () => {
     expect(cancel.top).toBeGreaterThanOrEqual(commit.bottom);
 
     // No Delete button, and nothing below Cancel but the footer's own padding.
-    expect(Array.from(document.querySelectorAll('.modal .modal-footer .btn')).map((button) => button.textContent?.trim()))
-      .toEqual(['Cancel', 'Create Category']);
+    expect(footerButtonLabels()).toEqual(['Create Category', 'Cancel']);
     const footer = footerElement();
     const footerRect = footer.getBoundingClientRect();
     const bottomSpace = footerRect.bottom - cancel.bottom;
@@ -239,5 +243,158 @@ describe('DXTableEditorModal footer: stacked when narrow (#244)', () => {
     expect(commit.top).toBeGreaterThanOrEqual(summaryRect.bottom);
     expect(commit.left).toBeCloseTo(content.left + 4, 0);
     expect(commit.right).toBeCloseTo(content.right - 4, 0);
+  });
+});
+
+const activeLabel = () => {
+  const active = document.activeElement as HTMLElement | null;
+  return active?.matches('.btn') ? active.textContent?.trim() : active?.tagName.toLowerCase();
+};
+
+const nameInput = () => {
+  const input = document.querySelector<HTMLInputElement>('.modal .modal-body input');
+  expect(input).toBeTruthy();
+  return input!;
+};
+
+/** Tab from the form's last input and read which button each press lands on. */
+async function tabOrderFromForm(presses: number) {
+  nameInput().focus();
+  // The form has two inputs (Name, Slug): start from the last one.
+  await userEvent.tab();
+  expect((document.activeElement as HTMLInputElement).tagName).toBe('INPUT');
+  const landed: Array<string | undefined> = [];
+  for (let press = 0; press < presses; press++) {
+    await userEvent.tab();
+    landed.push(activeLabel());
+  }
+  return landed;
+}
+
+const isStacked = () =>
+  document.querySelector('.modal .dx-edit-footer')?.classList.contains('dx-edit-footer--stacked') === true;
+
+describe('DXTableEditorModal footer: Tab order follows the layout (#244)', () => {
+  afterEach(async () => {
+    vi.restoreAllMocks();
+    await closeModals();
+  });
+
+  it('tabs commit, Cancel, Delete when stacked (phone, edit)', async () => {
+    await page.viewport(PHONE.width, PHONE.height);
+    await openEdit();
+    expect(await tabOrderFromForm(3)).toEqual(['Save Category', 'Cancel', 'Delete Category']);
+  });
+
+  it('tabs Create, Cancel when stacked (phone, create)', async () => {
+    await page.viewport(PHONE.width, PHONE.height);
+    await openCreate();
+    expect(await tabOrderFromForm(2)).toEqual(['Create Category', 'Cancel']);
+  });
+
+  it('tabs Delete, Cancel, Save on the one-row footer (desktop, edit)', async () => {
+    await page.viewport(DESKTOP.width, DESKTOP.height);
+    await openEdit({ editModalSize: 'md' });
+    expect(await tabOrderFromForm(3)).toEqual(['Delete Category', 'Cancel', 'Save Category']);
+  });
+
+  it('keeps focus on the focused button when the layout flips, both ways', async () => {
+    await page.viewport(DESKTOP.width, DESKTOP.height);
+    await openEdit({ editModalSize: 'md' });
+    expect(isStacked()).toBe(false);
+    modalButton('Save Category').focus();
+    expect(activeLabel()).toBe('Save Category');
+
+    await page.viewport(PHONE.width, PHONE.height);
+    await settle();
+    expect(isStacked()).toBe(true);
+    expect(footerButtonLabels()).toEqual(['Save Category', 'Cancel', 'Delete Category']);
+    expect(activeLabel()).toBe('Save Category');
+
+    modalButton('Cancel').focus();
+    await page.viewport(DESKTOP.width, DESKTOP.height);
+    await settle();
+    expect(isStacked()).toBe(false);
+    expect(footerButtonLabels()).toEqual(['Delete Category', 'Cancel', 'Save Category']);
+    expect(activeLabel()).toBe('Cancel');
+  });
+
+  /*
+   * No flash of the wrong layout: from the click on, every animation frame
+   * records whether the modal can be seen (displayed, opacity above 0) and
+   * whether the footer is laid out stacked (by rects: Cancel below the
+   * commit button). A requestAnimationFrame callback sees the DOM as the
+   * previous frame left it, so the samples are what was painted. Every
+   * visible sample must already have the final layout.
+   */
+  for (const [label, viewport, size, expectStacked] of [
+    ['phone', PHONE, 'lg', true],
+    ['desktop', DESKTOP, 'md', false],
+  ] as const) {
+    it(`paints the right layout from the first visible frame (${label})`, async () => {
+      await page.viewport(viewport.width, viewport.height);
+      const screen = renderTable({ editModalSize: size }, REAL_TRANSITIONS);
+      await flush();
+
+      const samples: Array<{ visible: boolean; opacity: number; stackedByRects: boolean | null }> = [];
+      let sampling = true;
+      const sample = () => {
+        const modal = document.querySelector<HTMLElement>('.modal');
+        const commit = Array.from(document.querySelectorAll<HTMLElement>('.modal .modal-footer .btn'))
+          .find((button) => button.textContent?.trim() === 'Save Category');
+        const cancel = Array.from(document.querySelectorAll<HTMLElement>('.modal .modal-footer .btn'))
+          .find((button) => button.textContent?.trim() === 'Cancel');
+        const style = modal ? getComputedStyle(modal) : null;
+        const opacity = style ? parseFloat(style.opacity) : 0;
+        const visible = style !== null && style.display !== 'none' && opacity > 0;
+        const stackedByRects = commit && cancel
+          ? cancel.getBoundingClientRect().top >= commit.getBoundingClientRect().bottom
+          : null;
+        samples.push({ visible, opacity, stackedByRects });
+        if (sampling) requestAnimationFrame(sample);
+      };
+      requestAnimationFrame(sample);
+      (screen.container.querySelector('tbody tr') as HTMLElement).click();
+      await wait(1000);
+      sampling = false;
+
+      const visibleSamples = samples.filter((entry) => entry.visible);
+      // Positive control: the modal did become visible, and while fading in
+      // (opacity under 1) too, so the early frames were sampled.
+      expect(visibleSamples.length).toBeGreaterThan(3);
+      expect(visibleSamples.some((entry) => entry.opacity < 1)).toBe(true);
+      for (const entry of visibleSamples) expect(entry.stackedByRects).toBe(expectStacked);
+    });
+  }
+
+  it("leaves the modal's initial focus where it was (the dialog itself)", async () => {
+    for (const viewport of [PHONE, DESKTOP]) {
+      await page.viewport(viewport.width, viewport.height);
+      await openEdit({ editModalSize: 'md' }, REAL_TRANSITIONS);
+      await wait(400);
+      expect((document.activeElement as HTMLElement).classList.contains('modal')).toBe(true);
+      await closeModals();
+    }
+  });
+
+  it('keeps the busy and disabled states through the stacked layout', async () => {
+    await page.viewport(PHONE.width, PHONE.height);
+    // A save that never answers: the form stays processing.
+    vi.spyOn(globalThis, 'fetch').mockImplementation(() => new Promise<Response>(() => {}));
+    await openEdit();
+    modalButton('Save Category').click();
+    await wait(700); // past DButton's 500ms spinner delay
+
+    const commit = document.querySelector<HTMLButtonElement>('.modal .dx-edit-footer__commit')!;
+    expect(commit.getAttribute('aria-busy')).toBe('true');
+    expect(commit.disabled).toBe(true);
+    expect(commit.textContent?.trim()).toBe('Saving...');
+    expect(modalButton('Delete Category').hasAttribute('disabled')).toBe(true);
+    expect(modalButton('Cancel').hasAttribute('disabled')).toBe(false);
+    expect(isStacked()).toBe(true);
+    expect(footerButtonLabels()).toEqual(['Saving...', 'Cancel', 'Delete Category']);
+    const content = footerContentBox();
+    expect(commit.getBoundingClientRect().left).toBeCloseTo(content.left + 4, 0);
+    expect(commit.getBoundingClientRect().right).toBeCloseTo(content.right - 4, 0);
   });
 });

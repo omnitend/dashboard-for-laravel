@@ -75,8 +75,24 @@ const cases: Array<[string, FieldDefinition, unknown, { layout?: 'vertical' | 'h
   ['textarea', { key: 'notes', type: 'textarea', label: 'Notes' }, 'x'],
 ];
 
+/**
+ * #244: DButton stopped applying its attributes twice, so the password eye's
+ * `dx-password-reveal` class (passed to a DButton) is no longer repeated. That
+ * deliberate change is asserted on its own and then undone, so the rest of
+ * the markup is still compared with the recorded snapshot.
+ */
+function undoSingleDButtonAttrs(html: string): string {
+  expect(html).not.toContain('dx-password-reveal dx-password-reveal');
+  return html.replace(/ dx-password-reveal"/g, ' dx-password-reveal dx-password-reveal"');
+}
+
 describe('DXField markup without affixes', () => {
-  it.each(cases)('is unchanged: %s', async (_name, field, value, options) => {
-    expect(await markupOf(field, value, options ?? {})).toMatchSnapshot();
+  it.each(cases)('is unchanged: %s', async (name, field, value, options) => {
+    let html = await markupOf(field, value, options ?? {});
+    if (name === 'password') {
+      expect(html).toContain(' d-button--icon-only dx-password-reveal"');
+      html = undoSingleDButtonAttrs(html);
+    }
+    expect(html).toMatchSnapshot();
   });
 });

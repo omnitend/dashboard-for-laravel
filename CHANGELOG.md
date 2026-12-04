@@ -11,9 +11,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - DXTable's edit/create modal stacks its footer buttons full width when the
   footer is narrow (a phone, or `edit-modal-size="sm"`): Save/Create first,
-  then Cancel, then Delete. It follows the footer's width, not the screen's;
-  md and wider modals keep the one-row footer as before. The footer has
-  stable classes for styling: `dx-edit-footer`, `dx-edit-footer__start`,
+  then Cancel, then Delete, and the keyboard's Tab order follows the same
+  order. It follows the footer's width, not the screen's; md and wider
+  modals keep the one-row footer as before (Tab: Delete, Cancel, Save).
+  The footer has stable classes for styling: `dx-edit-footer` (plus
+  `dx-edit-footer--stacked` when stacked), `dx-edit-footer__start`,
   `dx-edit-footer__end` and `dx-edit-footer__commit` (#244).
 - DXSwitch `plain` (and the `switchPlain` option on a `switch` field):
   the switch without its filled box, just the label and the toggle in its
@@ -22,6 +24,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - DButton `underline`: with `variant="link"`, the button reads as a real
   link (the theme's link colour, underlined) instead of the quiet ghost
   button. Ignored on other variants (#244).
+
+### Fixed
+
+- DButton applied each consumer attribute twice (an array or object
+  `class` rendered every class name twice). Attributes now reach the
+  button once (#244).
 
 ### Changed
 

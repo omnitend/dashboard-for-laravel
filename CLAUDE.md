@@ -382,13 +382,17 @@ because its layout CSS hides `.dashboard-sidebar` unless `<html>` has
 `'false'`. Pinned by `tests/components/DXDashboard.default-open.test.ts`.
 
 **Edit modal footer (#244):** DXTableEditorModal's buttons stack below a
-FOOTER width of 27rem (`$dx-edit-footer-stack-below`, a container query on
-`.dx-edit-footer-container`, global in theme.scss because BModal teleports).
-27rem sits between a 430px phone's full-screen footer (398px) and a 500px md
-modal's (466px). The reorder is visual only: DOM and Tab order stay Delete,
-Cancel, commit. There is no start group without a Delete button; the end
-group's auto margin holds it right. Pinned by
-`DXTableEditorModal-Footer.test.ts`.
+FOOTER width of 432px (27rem; `EDIT_FOOTER_STACK_BELOW_PX`, between a 430px
+phone's full-screen footer, 398px, and a 500px md modal's, 466px). ONE
+owner: `useContainerWidth` on `.dx-edit-footer-container` (stacked until
+measured, 24px band) sets `.dx-edit-footer--stacked` AND the DOM order
+(stacked: commit, Cancel, Delete; wide: Delete, Cancel, commit), so Tab
+order matches the screen. Not a `@container` query: CSS cannot change DOM
+order, and two owners could disagree. Keyed `v-for`, so Vue moves the
+buttons; moving a focused element blurs it, so a pre/post watcher pair
+restores focus across a flip. Styles global (BModal teleports). Pinned by
+`DXTableEditorModal-Footer.test.ts` (real Tab presses, a per-frame no-flash
+check, focus across a resize).
 
 DModal is likewise full screen below `sm` by default (`fullscreen="sm"`),
 except `size="sm"`; an explicit `fullscreen` wins because `$attrs` fall
