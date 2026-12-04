@@ -8,7 +8,8 @@
   is purely presentational to this control. A field's `prepend`/`append`
   (resolved by DXField) go to the currency's `append`, or wrap a number or
   percentage in DXFieldAffixGroup; without them each control renders as it
-  did before they existed.
+  did before they existed, except a plaintext percentage or currency, which
+  is one line of text ("20%", "£12.50") since #260.
 -->
 <template>
     <!-- Currency: the DXCurrencyInput leaf (#152) owns the symbol prepend, the
@@ -36,10 +37,12 @@
 
     <!-- Number or percentage with the field's own `prepend`/`append`: the
          input inside a DXFieldAffixGroup. A percentage's trailing cell is
-         its `append`, "%" by default. Only a field WITH an affix takes this
-         branch, so the two below keep their markup. -->
+         its `append`, "%" by default. A plaintext percentage always takes
+         this branch, so it shows one line of text ("20%", #260) like an
+         affixed field, not a borderless input beside a grey "%" cell. Only
+         those take it, so the two below keep their markup. -->
     <DXFieldAffixGroup
-        v-else-if="hasAffixes"
+        v-else-if="hasAffixes || isPlaintextPercentage"
         v-slot="{ describedBy }"
         :prepend="prepend"
         :append="trailingAffix"
@@ -64,7 +67,7 @@
         />
     </DXFieldAffixGroup>
 
-    <!-- Percentage: numeric input with an affix -->
+    <!-- Percentage (editable, readonly or disabled): numeric input with an affix -->
     <DInputGroup v-else-if="field.type === 'percentage'">
         <DFormInput
             v-model="numericInputValue"
@@ -150,6 +153,12 @@ const hasAffixes = computed(
     () =>
         props.field.type !== "currency" &&
         (Boolean(props.prepend) || Boolean(props.append)),
+);
+
+// A plaintext percentage is text even without an affix (#260): its "%" is
+// the trailing unit of that text.
+const isPlaintextPercentage = computed(
+    () => props.field.type === "percentage" && props.isPlaintext === true,
 );
 
 const trailingAffix = computed(() =>

@@ -759,10 +759,19 @@ the snapshot to make it pass. The group itself is the internal
 `plaintext` renders one line of text, "120 minutes", not a group around a
 borderless input). Currency forwards `append` to DXCurrencyInput (before
 `v-bind="inputProps"`, so `inputProps.append` still wins) and ignores
-`prepend`; a percentage's `append` replaces its "%". Percentage and
-currency WITHOUT an affix keep their old plaintext rendering (input-group
-cells around a borderless input), which is why their plaintext still
-differs from an affixed field's.
+`prepend`; a percentage's `append` replaces its "%". **Plaintext
+percentage and currency are text too, affix or not (#260)**: a plaintext
+percentage takes DXNumericField's affix branch (its "%" is the trailing
+unit), and DXCurrencyInput's `plaintext` PROP renders DXFieldAffixGroup's
+text ("£12.50", symbol joined, "-£5.00", "CHF 12.50", plus `append`) with
+`dx-tabular`, bypassing the input machinery (no input, listeners or live
+region); only class/style/id/data-* reach it. DXFieldAffixGroup's text is
+the ONE plaintext-with-unit rendering: don't add another. With no input
+registered, BFormGroup renders the label as the fieldset's `<legend>`. An
+empty value keeps a line via `.dx-field-affix-plaintext:empty::before`
+(a zero-width space). The snapshot entries "percentage, plaintext" and
+"currency, plaintext" were re-recorded for #260; every other entry is still
+the 0.48.2 markup. Pinned by `DXField-PlaintextNumeric.test.ts`.
 
 ### DXBasicForm
 

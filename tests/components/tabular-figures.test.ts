@@ -104,6 +104,38 @@ describe('tabular figures (#215)', () => {
     expect(numeric(input)).toContain('tabular-nums');
   });
 
+  it('a plaintext DXCurrencyInput (#260) lines its digits up: "£1111.11" and "£8000.00" set to one width', async () => {
+    const screen = render({
+      render: () =>
+        h(BApp, {}, () => [
+          h(DXCurrencyInput, { modelValue: 1111.11, plaintext: true, class: 'ones' }),
+          h(DXCurrencyInput, { modelValue: 8000, plaintext: true, class: 'eights' }),
+        ]),
+    });
+    const box = document.createElement('div');
+    document.body.appendChild(box);
+    try {
+      await flush();
+      await loadFigures();
+      const ones = screen.container.querySelector('.ones')!;
+      const eights = screen.container.querySelector('.eights')!;
+      expect(ones.textContent).toBe('£1111.11');
+      expect(eights.textContent).toBe('£8000.00');
+      expect(numeric(ones)).toContain('tabular-nums');
+      // Positive control: the same strings in the body face differ, so an
+      // equal pair below is not a blind ruler.
+      const body = {
+        ones: spanWidth(box, '£1111.11', 'font-family: "Maven Pro"'),
+        eights: spanWidth(box, '£8000.00', 'font-family: "Maven Pro"'),
+      };
+      expect(body.eights - body.ones).toBeGreaterThan(3);
+      expect(Math.abs(textWidth(ones) - textWidth(eights))).toBeLessThan(0.05);
+    } finally {
+      box.remove();
+      screen.unmount();
+    }
+  });
+
   it('a `tabular: true` column gets tabular figures on its cells and header; others do not', async () => {
     const screen = renderTable([
       { key: 'name', label: 'Name' },

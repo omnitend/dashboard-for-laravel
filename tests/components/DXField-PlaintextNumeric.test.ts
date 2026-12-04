@@ -1,0 +1,425 @@
+/**
+ * A plaintext percentage or currency is one line of text (#260): "20%",
+ * "£12.50", "£12.50 per kg", through the same element as a plaintext field
+ * with `append`/`prepend` ("120 minutes", DXFieldAffixGroup), not a
+ * borderless input beside grey input-group cells. Editable, readonly and
+ * disabled fields keep their markup (pinned by the snapshot in
+ * DXField-AffixMarkupUnchanged.test.ts and by the switch tests below).
+ * The styles under test come from the BUILT dist/style.css: rebuild first.
+ */
+import { afterEach, describe, it, expect } from 'vitest';
+import { render } from 'vitest-browser-vue';
+import { page, userEvent } from 'vitest/browser';
+import { h, nextTick, ref } from 'vue';
+import { BApp } from 'bootstrap-vue-next';
+import DXField from '../../resources/js/components/extended/DXField.vue';
+import DXForm from '../../resources/js/components/extended/DXForm.vue';
+import DXTable from '../../resources/js/components/extended/DXTable.vue';
+import DXCurrencyInput from '../../resources/js/components/extended/DXCurrencyInput.vue';
+import { useForm } from '../../resources/js/composables/useForm';
+import type { FieldDefinition } from '../../resources/js/types';
+
+const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
+const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+const settled = () =>
+  new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+
+const mounted: Array<{ unmount: () => void }> = [];
+afterEach(() => {
+  while (mounted.length > 0) mounted.pop()!.unmount();
+});
+
+function renderField(field: FieldDefinition, data: Record<string, any>) {
+  const form = useForm(data);
+  const screen = render({
+    render: () => h(BApp, {}, () => h(DXField, { field, form })),
+  });
+  mounted.push(screen);
+  return { screen, form, root: screen.container };
+}
+
+/** The plaintext element's text, asserting there is exactly one and no input. */
+async function plaintextOf(field: FieldDefinition, data: Record<string, any>): Promise<string> {
+  const { root } = renderField(field, data);
+  await flush();
+  const texts = root.querySelectorAll('.form-control-plaintext');
+  expect(texts).toHaveLength(1);
+  expect(texts[0]!.classList.contains('dx-field-affix-plaintext')).toBe(true);
+  expect(root.querySelector('input'), 'no plaintext <input>').toBeNull();
+  expect(root.querySelector('.input-group'), 'no input group').toBeNull();
+  return texts[0]!.textContent ?? '';
+}
+
+describe('a plaintext percentage is one line of text', () => {
+  it('shows the value with the sign against it', async () => {
+    expect(await plaintextOf({ key: 'rate', type: 'percentage', label: 'Rate', plaintext: true }, { rate: 20 })).toBe('20%');
+  });
+
+  it('shows an asFraction model as the 0–100 value the input shows', async () => {
+    expect(
+      await plaintextOf({ key: 'rate', type: 'percentage', label: 'Rate', asFraction: true, plaintext: true }, { rate: 0.125 }),
+    ).toBe('12.5%');
+    // 0.07 * 100 is 7.000000000000001 in floating point: rounded as the input rounds it.
+    expect(
+      await plaintextOf({ key: 'rate', type: 'percentage', label: 'Rate', asFraction: true, plaintext: true }, { rate: 0.07 }),
+    ).toBe('7%');
+  });
+
+  it('puts a custom append in place of "%", spaced as a word unit', async () => {
+    expect(
+      await plaintextOf({ key: 'rate', type: 'percentage', label: 'Rate', append: 'pts', plaintext: true }, { rate: 20 }),
+    ).toBe('20 pts');
+  });
+
+  it('shows a zero, which is a value', async () => {
+    expect(await plaintextOf({ key: 'rate', type: 'percentage', label: 'Rate', plaintext: true }, { rate: 0 })).toBe('0%');
+  });
+});
+
+describe('a plaintext currency is one line of text', () => {
+  const price = (extra: Partial<FieldDefinition> = {}): FieldDefinition =>
+    ({ key: 'price', type: 'currency', label: 'Price', plaintext: true, ...extra }) as FieldDefinition;
+
+  it('pads to 2 decimals by default, symbol against the amount', async () => {
+    expect(await plaintextOf(price(), { price: 12.5 })).toBe('£12.50');
+  });
+
+  it('pads to the field decimals: 0 and 3', async () => {
+    expect(await plaintextOf(price({ decimals: 0 }), { price: 1200 })).toBe('£1200');
+    expect(await plaintextOf(price({ decimals: 3, currencySymbol: '$' }), { price: 1.5 })).toBe('$1.500');
+  });
+
+  it('scales a minorUnits model to major units', async () => {
+    expect(await plaintextOf(price({ minorUnits: true }), { price: 1250 })).toBe('£12.50');
+    expect(await plaintextOf(price({ minorUnits: true, decimals: 0 }), { price: 1250 })).toBe('£1250');
+  });
+
+  it('adds the append unit after a space', async () => {
+    expect(await plaintextOf(price({ append: 'per kg' }), { price: 12.5 })).toBe('£12.50 per kg');
+    expect(await plaintextOf(price({ append: () => 'each' }), { price: 3 })).toBe('£3.00 each');
+  });
+
+  it('puts a minus sign before the symbol, and spaces a letter symbol', async () => {
+    expect(await plaintextOf(price(), { price: -5 })).toBe('-£5.00');
+    expect(await plaintextOf(price({ currencySymbol: 'CHF' }), { price: 12.5 })).toBe('CHF 12.50');
+  });
+
+  it('uses tabular figures', async () => {
+    const { root } = renderField(price(), { price: 12.5 });
+    await flush();
+    const text = root.querySelector('.dx-field-affix-plaintext')!;
+    expect(getComputedStyle(text).fontVariantNumeric).toContain('tabular-nums');
+    expect(getComputedStyle(text).fontFamily).toContain('DX Figures');
+  });
+});
+
+describe('an empty plaintext percentage or currency', () => {
+  it.each([
+    ['percentage', { key: 'value', type: 'percentage', label: 'Value', plaintext: true }],
+    ['currency', { key: 'value', type: 'currency', label: 'Value', plaintext: true }],
+    ['currency with append', { key: 'value', type: 'currency', label: 'Value', append: 'per kg', plaintext: true }],
+  ] as Array<[string, FieldDefinition]>)('%s shows nothing, not a unit on its own', async (_name, field) => {
+    for (const empty of [null, undefined, '']) {
+      expect(await plaintextOf(field, { value: empty })).toBe('');
+    }
+  });
+
+  it('keeps the height of a line, as a filled value has', async () => {
+    const { root: filled } = renderField({ key: 'value', type: 'currency', label: 'Value', plaintext: true }, { value: 3 });
+    const { root: empty } = renderField({ key: 'value', type: 'currency', label: 'Value', plaintext: true }, { value: null });
+    await flush();
+    const filledHeight = filled.querySelector('.dx-field-affix-plaintext')!.getBoundingClientRect().height;
+    const emptyHeight = empty.querySelector('.dx-field-affix-plaintext')!.getBoundingClientRect().height;
+    expect(filledHeight).toBeGreaterThan(20);
+    expect(emptyHeight).toBe(filledHeight);
+  });
+});
+
+describe('the label of a plaintext percentage or currency', () => {
+  it.each([
+    ['percentage', { key: 'rate', type: 'percentage', label: 'Rate', plaintext: true }],
+    ['currency', { key: 'rate', type: 'currency', label: 'Rate', plaintext: true }],
+    // The 0.49.0 affixed plaintext: the same association.
+    ['number with append', { key: 'rate', type: 'number', label: 'Rate', append: 'minutes', plaintext: true }],
+  ] as Array<[string, FieldDefinition]>)('%s: names the field group, pointing at nothing missing', async (_name, field) => {
+    const { root } = renderField(field, { rate: 20 });
+    await flush();
+    // No input registers with the form group, so bvn renders the label as
+    // the fieldset's <legend>, which names the group holding the text.
+    const fieldset = root.querySelector('fieldset')!;
+    const legend = fieldset.querySelector(':scope > legend');
+    expect(legend?.textContent?.trim()).toBe('Rate');
+    expect(root.querySelector('label[for]')).toBeNull();
+  });
+});
+
+describe('a plaintext field that becomes editable and back (plaintext as a function)', () => {
+  it('currency: the input comes back padded, with its own markup, and edits', async () => {
+    const { root, form } = renderField(
+      { key: 'price', type: 'currency', label: 'Price', plaintext: (model: any) => model.locked === true },
+      { price: 3.8, locked: true },
+    );
+    await flush();
+    expect(root.querySelector('.dx-field-affix-plaintext')?.textContent).toBe('£3.80');
+
+    form.data.locked = false;
+    await flush();
+    expect(root.querySelector('.dx-field-affix-plaintext')).toBeNull();
+    const group = root.querySelector('.input-group.dx-currency-input')!;
+    expect(group.classList.contains('has-validation')).toBe(false);
+    const input = group.querySelector('input')!;
+    expect(input.value).toBe('3.80');
+    expect(input.readOnly).toBe(false);
+    expect(input.classList.contains('form-control')).toBe(true);
+
+    // Type, and lock again while the input still has focus (no blur fires
+    // when it is unmounted).
+    await userEvent.fill(input, '5.5');
+    expect(form.data.price).toBe(5.5);
+    expect(document.activeElement).toBe(input);
+    form.data.locked = true;
+    await flush();
+    expect(root.querySelector('.dx-field-affix-plaintext')?.textContent).toBe('£5.50');
+
+    // Unlocked again: the fresh input shows the padded value, not the
+    // unpadded text typed before.
+    form.data.locked = false;
+    await flush();
+    expect((root.querySelector('input') as HTMLInputElement).value).toBe('5.50');
+  });
+
+  it('currency: the padding comes back even when no blur fires on unmount', async () => {
+    // Chrome fires `blur` on a focused element it removes, which resyncs the
+    // text on its own; not every browser does. Synthetic focus and input
+    // events (no real focus, so nothing for Chrome to blur) stand in for
+    // them: the switch itself must resync.
+    const { root, form } = renderField(
+      { key: 'price', type: 'currency', label: 'Price', plaintext: (model: any) => model.locked === true },
+      { price: 3.8, locked: false },
+    );
+    await flush();
+    const input = root.querySelector('input')!;
+    input.dispatchEvent(new Event('focus'));
+    input.value = '5.5';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    await nextTick();
+    expect(form.data.price).toBe(5.5);
+
+    form.data.locked = true;
+    await flush();
+    form.data.locked = false;
+    await flush();
+    expect((root.querySelector('input') as HTMLInputElement).value).toBe('5.50');
+  });
+
+  it('currency: a refusal message is gone when the field comes back', async () => {
+    const { root, form } = renderField(
+      { key: 'price', type: 'currency', label: 'Price', plaintext: (model: any) => model.locked === true },
+      { price: 3.8, locked: false },
+    );
+    await flush();
+    const input = root.querySelector('input')!;
+    await userEvent.fill(input, '3.805');
+    await wait(50);
+    expect(root.querySelector('.dx-currency-input__message')).not.toBeNull();
+
+    form.data.locked = true;
+    await flush();
+    expect(root.querySelector('.dx-currency-input__message')).toBeNull();
+    form.data.locked = false;
+    await flush();
+    expect(root.querySelector('.dx-currency-input__message')).toBeNull();
+    expect(root.querySelector('.dx-currency-input')!.classList.contains('has-validation')).toBe(false);
+    expect((root.querySelector('input') as HTMLInputElement).value).toBe('3.80');
+  });
+
+  it('percentage: the editable input group with its "%" cell comes back', async () => {
+    const { root, form } = renderField(
+      { key: 'rate', type: 'percentage', label: 'Rate', plaintext: (model: any) => model.locked === true },
+      { rate: 20, locked: true },
+    );
+    await flush();
+    expect(root.querySelector('.dx-field-affix-plaintext')?.textContent).toBe('20%');
+
+    form.data.locked = false;
+    await flush();
+    const group = root.querySelector('.input-group')!;
+    expect(group.classList.contains('dx-field-affix')).toBe(false);
+    expect(group.querySelector('input')!.value).toBe('20');
+    expect(group.querySelector('.input-group-text')!.textContent).toBe('%');
+    await userEvent.fill(group.querySelector('input')!, '35');
+    expect(form.data.rate).toBe(35);
+
+    form.data.locked = true;
+    await flush();
+    expect(root.querySelector('.dx-field-affix-plaintext')?.textContent).toBe('35%');
+  });
+
+  it('readonly and disabled keep the input', async () => {
+    for (const state of [{ readonly: true }, { disabled: true }]) {
+      for (const type of ['percentage', 'currency'] as const) {
+        const { root } = renderField({ key: 'value', type, label: 'Value', ...state } as FieldDefinition, { value: 20 });
+        await flush();
+        expect(root.querySelector('input'), `${type} ${JSON.stringify(state)}`).not.toBeNull();
+        expect(root.querySelector('.dx-field-affix-plaintext')).toBeNull();
+      }
+    }
+  });
+});
+
+describe('DXCurrencyInput used on its own with plaintext', () => {
+  function mountStandalone(props: Record<string, unknown>, slots?: Record<string, () => unknown>) {
+    const screen = render({
+      render: () => h(BApp, {}, () => h(DXCurrencyInput, props, slots as any)),
+    });
+    mounted.push(screen);
+    return screen.container;
+  }
+
+  it('renders the text, with the consumer class, id and data attributes but no control attributes', async () => {
+    const root = mountStandalone({
+      modelValue: 12.5,
+      plaintext: true,
+      readonly: true,
+      step: 5,
+      class: 'consumer-price',
+      id: 'price-text',
+      'data-test': 'price',
+      placeholder: 'ignored',
+    });
+    await flush();
+    const text = root.querySelector('.dx-field-affix-plaintext')!;
+    expect(text.textContent).toBe('£12.50');
+    expect(root.querySelector('input')).toBeNull();
+    expect(text.classList.contains('consumer-price')).toBe(true);
+    expect(text.classList.contains('dx-currency-input')).toBe(true);
+    expect(text.id).toBe('price-text');
+    expect(text.getAttribute('data-test')).toBe('price');
+    for (const name of ['readonly', 'step', 'placeholder', 'aria-live']) {
+      expect(text.hasAttribute(name), name).toBe(false);
+    }
+  });
+
+  it('puts the #append slot after the amount, in place of the prop', async () => {
+    const root = mountStandalone(
+      { modelValue: 3, plaintext: true, append: 'ignored' },
+      { append: () => h('em', { class: 'unit' }, 'per case') },
+    );
+    await flush();
+    const text = root.querySelector('.dx-field-affix-plaintext')!;
+    expect(text.textContent).toBe('£3.00 per case');
+    expect(text.querySelector('em.unit')).not.toBeNull();
+  });
+
+  it('switches to the input and back with the prop', async () => {
+    const plaintext = ref(true);
+    const model = ref<number | null>(7);
+    const screen = render({
+      render: () =>
+        h(BApp, {}, () =>
+          h(DXCurrencyInput, {
+            modelValue: model.value,
+            'onUpdate:modelValue': (value: number | null) => (model.value = value),
+            plaintext: plaintext.value,
+          }),
+        ),
+    });
+    mounted.push(screen);
+    await flush();
+    expect(screen.container.querySelector('.dx-field-affix-plaintext')?.textContent).toBe('£7.00');
+    plaintext.value = false;
+    await nextTick();
+    await flush();
+    expect((screen.container.querySelector('input') as HTMLInputElement).value).toBe('7.00');
+    expect(screen.container.querySelector('.dx-field-affix-plaintext')).toBeNull();
+  });
+});
+
+describe('plaintext percentage and currency rows line up with their labels', () => {
+  /** The y of the text baseline at the end of `element`'s content. */
+  const baseline = (element: Element) => {
+    const probe = document.createElement('span');
+    probe.setAttribute('style', 'display:inline-block;width:0;height:0');
+    element.appendChild(probe);
+    const y = probe.getBoundingClientRect().bottom;
+    probe.remove();
+    return y;
+  };
+
+  const mountRows = async (layout: 'horizontal' | 'vertical') => {
+    await page.viewport(1200, 900);
+    const screen = render(DXForm, {
+      props: {
+        form: useForm({ notice: 120, rate: 20, price: 12.5, perKg: 4, nothing: null }),
+        showSubmit: false,
+        layout,
+        fields: [
+          { key: 'notice', type: 'number', label: 'Online notice', append: 'minutes', plaintext: true },
+          { key: 'rate', type: 'percentage', label: 'Rate', plaintext: true },
+          { key: 'price', type: 'currency', label: 'Price', plaintext: true },
+          { key: 'perKg', type: 'currency', label: 'Per kg', append: 'per kg', plaintext: true },
+          { key: 'nothing', type: 'currency', label: 'Nothing', plaintext: true },
+        ],
+      },
+    });
+    mounted.push(screen);
+    await settled();
+    await document.fonts.ready;
+    await settled();
+    return Array.from(screen.container.querySelectorAll('[data-dx-field-key]')).map((field) => ({
+      key: field.getAttribute('data-dx-field-key'),
+      label: field.querySelector('.dx-field-label__text')!,
+      value: field.querySelector('.form-control-plaintext')!,
+    }));
+  };
+
+  it('horizontal: every value baseline is the label baseline', async () => {
+    const rows = await mountRows('horizontal');
+    expect(rows).toHaveLength(5);
+    for (const { key, label, value } of rows) {
+      // Side by side, not stacked: the instrument is reading a horizontal row.
+      expect(value.getBoundingClientRect().left, key!).toBeGreaterThan(label.getBoundingClientRect().right);
+      expect(Math.abs(baseline(value) - baseline(label)), key!).toBeLessThan(0.5);
+    }
+  });
+
+  it('vertical: each value sits the same distance below its label as the affixed field', async () => {
+    const rows = await mountRows('vertical');
+    const gaps = rows.map(({ label, value }) => baseline(value) - baseline(label));
+    expect(gaps[0]).toBeGreaterThan(20);
+    for (const [index, gap] of gaps.entries()) {
+      expect(Math.abs(gap - gaps[0]!), rows[index]!.key!).toBeLessThan(0.5);
+    }
+  });
+});
+
+describe('a plaintext percentage or currency in DXTable\'s edit modal', () => {
+  it('shows the text', async () => {
+    localStorage.removeItem('dxtable-perpage-table');
+    const screen = render({
+      render: () =>
+        h(BApp, {}, () =>
+          h(DXTable, {
+            items: [{ id: 1, name: 'Ale', price: 3.8, rate: 0.2 }],
+            fields: [{ key: 'name', label: 'Name' }],
+            editFields: [
+              { key: 'name', type: 'text', label: 'Name' },
+              { key: 'price', type: 'currency', label: 'Price', plaintext: true, append: 'per pint' },
+              { key: 'rate', type: 'percentage', label: 'Rate', asFraction: true, plaintext: true },
+            ],
+            itemName: 'product',
+            editUrl: '/api/products/:id',
+          }),
+        ),
+    });
+    mounted.push(screen);
+    await flush();
+    (screen.container.querySelector('tbody tr') as HTMLElement).click();
+    await wait(60);
+    const texts = Array.from(document.querySelectorAll('.modal .dx-field-affix-plaintext')).map(
+      (element) => element.textContent,
+    );
+    expect(texts).toEqual(['£3.80 per pint', '20%']);
+    expect(document.querySelectorAll('.modal input[type="number"]')).toHaveLength(0);
+  });
+});

@@ -1098,9 +1098,11 @@ describe('DXField password/plaintext invariants (#100 review)', () => {
       { price: 12.5 },
     );
     await flush();
-    const currencyInput = currency.screen.container.querySelector('input') as HTMLInputElement;
-    expect(currencyInput.readOnly).toBe(true);
-    expect(currencyInput.classList.contains('form-control-plaintext')).toBe(true);
+    // Since #260 a plaintext currency is static text with no input at all,
+    // so there is nothing left to edit.
+    expect(currency.screen.container.querySelector('input')).toBeNull();
+    const currencyText = currency.screen.container.querySelector('.form-control-plaintext');
+    expect(currencyText?.textContent).toBe('£12.50');
 
     const autocomplete = renderField(
       { key: 'branch', type: 'autocomplete', label: 'Branch', plaintext: true, options: [] },

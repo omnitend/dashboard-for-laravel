@@ -129,8 +129,8 @@ defineOptions({
 <style scoped>
 /* A compact "filled box" toggle, sized to its content — it doesn't stretch to
    fill the form row — but matching standard input height so it lines up with
-   sibling text/select fields. Colour-codes its state: a neutral box when off, a
-   filled primary box when on. The label sits on the left and the toggle on the
+   sibling text/select fields. Colour-codes its state (see the
+   variant rules below). The label sits on the left and the toggle on the
    right. Renders the underlying `.form-check` (from the switch checkbox) as the
    box. `justify-content: space-between` on a full-width box used to leave a wide
    unclickable gap between the label and the toggle (only the tiny toggle itself
