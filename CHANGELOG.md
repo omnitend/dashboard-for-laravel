@@ -25,7 +25,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   as the input showed it when blurred (padded to `decimals`, `minorUnits`
   scaled, an `asFraction` percentage as 0–100), and shows only what that
   input could hold: a model it would show empty ("abc", `NaN`, `Infinity`,
-  `" 5 "`) shows nothing, with no "%" or unit on its own, and an empty value
+  `" 5 "`, an overflowing "1e309") shows nothing, with no "%" or unit on its own, and an empty value
   keeps its line's height. The digits of all three are tabular figures
   (`dx-tabular`), including an affixed plaintext number ("120 minutes").
   **Markup:** there is no input group and no `<input>` any more, so the
@@ -34,23 +34,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `<div class="form-control-plaintext dx-field-affix-plaintext dx-tabular">`
   (a currency's also carries `dx-currency-input
   dx-currency-input--plaintext`). Of the attributes passed for the input
-  (`inputProps`, or DXCurrencyInput's own attributes), the global and ARIA
-  ones reach that text: `class`, `style`, `id`, `title`, `lang`, `dir`,
-  `role`, `hidden`, `inert`, `translate`, `tabindex`, `data-*` and `aria-*`
-  (so a consumer's `aria-describedby` still applies); input-only ones
-  (`type`, `step`, `min`, `max`, `placeholder`, `readonly`, listeners…) are
-  dropped. `inputProps: { plaintext: true }` renders the text on all three
+  (`inputProps`, or DXCurrencyInput's own attributes), these reach that
+  text: `class`, `style`, `id`, `title`, `lang`, `dir`, `hidden`, `inert`,
+  `translate`, `data-*`, and the ARIA that names or describes it
+  (`aria-label`, `aria-labelledby`, `aria-describedby`, `aria-hidden`,
+  `aria-live`, …; a camelCase key such as `ariaDescribedby` is written as
+  `aria-describedby`). Everything a control has is dropped: input
+  attributes (`type`, `step`, `min`, `max`, `placeholder`, `readonly`,
+  listeners…), `role`, `tabindex`, and control-state ARIA
+  (`aria-valuenow`/`-valuemin`/`-valuemax`/`-valuetext`, `aria-required`,
+  `aria-readonly`, `aria-invalid`, `aria-disabled`, `aria-expanded`,
+  `aria-controls`, `aria-haspopup`, `aria-autocomplete`,
+  `aria-placeholder`, `aria-multiline`, `aria-activedescendant`), so the
+  text never reads as a focusable widget. `inputProps: { plaintext: true }` renders the text on all three
   types alike. With no input in the group, the field's label renders as the
   fieldset's `<legend>` rather than a `<label for>`, as for an affixed
   plaintext field, and an error-summary click focuses that field group.
   Editable, `readonly` and `disabled` fields are unchanged; plaintext text,
   email, url, tel and date fields still render a plaintext `<input>`.
 - **A plaintext field's `prepend` joins the value when it is a prefix
-  symbol**: one ending in a Unicode symbol (currency signs, `~`, `+`, `<`,
-  `>`) or in `#` or `@` reads "£120", "R$120", "~3", "#12", "@ada", where
-  0.49.0 rendered "£ 120". Any other prepend is spaced as before:
-  "approx. 5", "No. 42", "Tel: 0123", "CHF 120", "kr 120". The prepend is
-  trimmed first ("CHF " reads as "CHF"). A negative number after a currency
+  symbol**: a single token (no space in it) ending in a Unicode symbol
+  (currency signs, `~`, `+`, `±`, `≈`, `<`, `>`) or in `#` or `@` reads
+  "£120", "R$120", "~3", "#12", "@ada", where 0.49.0 rendered "£ 120". Any
+  other prepend is spaced as before: "approx. 5", "No. 42", "Tel: 0123",
+  "CHF 120", "kr 120", and a phrase ending in a symbol ("Temp ° 5", "Qty +
+  5"). The prepend is trimmed first ("CHF " reads as "CHF"). A negative number after a currency
   sign puts its minus first ("-£5"); text values are never rearranged
   (#260).
 - **DXCurrencyInput has a `plaintext` prop** that renders the same text
@@ -88,7 +96,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - DButton applied each consumer attribute twice (an array or object
   `class` rendered every class name twice). Attributes now reach the
-  button once (#244).
+  button once (#244). The 22 other wrappers that bind `$attrs` on their
+  root the same way (DAccordionItem, DAlert, DBadge, DCard, DCol,
+  DContainer, DDropdownDivider, DDropdownItem, DFormGroup, DFormInput,
+  DFormTextarea, DListGroupItem, DModal, DNav, DNavbarBrand, DNavbarNav,
+  DNavbarToggle, DNavItem, DOffcanvas, DPagination, DRow, DSpinner) now
+  apply them once too. Their rendered markup is unchanged: the repeat only
+  showed as doubled class names on a root with a class of its own, which
+  none of them has yet.
 - A DXForm with `layout: "auto"` or a DXStackingTable that was hidden
   (`v-show`, an inactive tab, a closed modal) and shown again at a width
   just above its threshold (within 24px) came back on the narrow layout,

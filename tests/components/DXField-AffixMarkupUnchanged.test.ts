@@ -6,8 +6,9 @@
  * for every field type the feature touches, in every display state.
  * Three entries were re-recorded on purpose for #260, when a plaintext
  * number, percentage and currency became one line of text: "number,
- * plaintext", "percentage, plaintext" and "currency, plaintext". Every other
- * entry is still the 0.48.2 markup.
+ * plaintext", "percentage, plaintext" and "currency, plaintext" (their root
+ * also carries `data-dx-static-value`, DXField's marker for DXForm's error
+ * focus). Every other entry is still the 0.48.2 markup.
  *
  * Generated ids (bvn's and Vue's `useId`) and scoped-style attributes are
  * normalised, since they move with render order and file paths, and

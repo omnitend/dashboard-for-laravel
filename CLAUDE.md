@@ -289,7 +289,7 @@ defineOptions({
 **Key Patterns:**
 1. **Dynamic slot forwarding**: Use `v-for="(_, name) in $slots"` to forward all slots
 2. **Attribute inheritance**: Use `v-bind="$attrs"` to pass through all props
-3. **inheritAttrs: false**: Prevent automatic attribute inheritance for better control
+3. **inheritAttrs: false**: Prevent automatic attribute inheritance for better control. Required whenever the root binds `$attrs` (otherwise Vue applies them twice, doubling class tokens once the root has a class of its own, as DButton did); `tests/components/attrs-root-bind-guard.test.ts` fails on any SFC that forgets it.
 
 ### DXDashboardSidebar
 
@@ -382,8 +382,8 @@ because its layout CSS hides `.dashboard-sidebar` unless `<html>` has
 `'false'`. Pinned by `tests/components/DXDashboard.default-open.test.ts`.
 
 DModal is likewise full screen below `sm` by default (`fullscreen="sm"`),
-except `size="sm"`; an explicit `fullscreen` wins because `$attrs` fall
-through onto the root BModal after its own bindings.
+except `size="sm"`; an explicit `fullscreen` wins because the template binds
+`$attrs` onto BModal after its own bindings.
 
 **Styling Notes:**
 - Uses CSS variables for colours (`var(--bs-dark)`, `var(--bs-nav-link-color)`)
@@ -758,21 +758,25 @@ a percentage's trailing unit) with `dx-tabular`, and DXCurrencyInput's
 with `dx-tabular`, bypassing the input machinery (no input, listeners or
 live region). DXFieldAffixGroup's text is the ONE plaintext rendering
 for a value with a unit: don't add another. `utils/affixText.ts` holds
-the shared rules, used by both: `attrsForPlaintext` (an ALLOW rule for
-global and ARIA attributes, so `aria-describedby` from `inputProps` still
-reaches the text; input-only ones dropped), `numberInputText` (show only
-what `<input type="number">` would: "abc"/NaN/" 5 " show empty), and the
+the shared rules, used by both: `attrsForPlaintext` (an ALLOW rule: a few
+global attributes, `data-*`, and all ARIA except a documented control-state
+set, camelCase ARIA written kebab-case; `role` and `tabindex` dropped, so
+the text is never a focusable widget), `numberInputText` (show only what
+`<input type="number">` would: "abc"/NaN/" 5 "/"1e309" show empty), and the
 joining. A prepend is SPACED by default ("approx. 5", "No. 42", "Tel:
-0123", "CHF 12.50", the 0.49.0 behaviour); it joins only when the TRIMMED
-prepend ends in `\p{S}` or `#`/`@` ("£120", "#12", "@ada"). The minus
+0123", "CHF 12.50", "Temp ° 5", the 0.49.0 behaviour); it joins only when
+the TRIMMED prepend is one token ending in `\p{S}` or `#`/`@` ("£120",
+"#12", "@ada"). The minus
 moves first ("-£5") only for a caller-declared numeric value after a
 currency sign (`\p{Sc}`), never sniffed from text. An append starting
 with "%" joins, any other is spaced. `inputProps: { plaintext: true }`
 renders text on number/percentage too (`showsText`), as it does on
-currency. DXForm's `focusErrorTarget` sends a field holding a
-`.dx-field-affix-plaintext` and no editable control straight to its
-fieldset (`focusFieldContainer`) instead of the ~1s wait for a control
-(`isStaticValueField`). Plaintext text-family and date fields
+currency. DXForm's `focusErrorTarget` sends a field DXField marks
+`data-dx-static-value` (its OWN plaintext numeric/affix text, never a
+`value` slot) that holds nothing focusable outside its legend straight to
+its fieldset (`focusFieldContainer`) instead of the ~1s wait for a control
+(`isStaticValueField`); a slot showing the same class keeps the wait, since
+its control may mount later. Plaintext text-family and date fields
 still render a plaintext `<input>`. With no input registered, BFormGroup
 renders the label as the fieldset's `<legend>` (`col-form-label pt-0`);
 in a VERTICAL group theme.scss gives that legend a label's spacing

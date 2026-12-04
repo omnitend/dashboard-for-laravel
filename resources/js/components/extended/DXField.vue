@@ -38,6 +38,7 @@
     <DXFieldShell
         v-else
         :data-dx-field-key="valuePath"
+        :data-dx-static-value="rendersStaticValue() ? '' : undefined"
         :field="field"
         :form="form"
         :error-key="errorKey"
@@ -652,6 +653,23 @@ const isChoiceType = computed(() =>
 const isNumericType = computed(() =>
     ["currency", "percentage", "number"].includes(props.field.type),
 );
+
+/**
+ * The field renders its OWN value as static text with no control (#260): a
+ * plaintext number, percentage or currency, or a plaintext text-like field
+ * with an affix (DXFieldAffixGroup's line), and no `value` slot in its
+ * place. Marked on the root as `data-dx-static-value`, which DXForm reads to
+ * focus the field group at once after an error-summary click, rather than
+ * waiting for a control that cannot appear. A function, not a computed:
+ * `useSlots()` is not reactive.
+ */
+function rendersStaticValue(): boolean {
+    if (showValueSlot.value && slots.value !== undefined) return false;
+    if (isNumericType.value) {
+        return isPlaintext.value || inputPropsWithGuards.value.plaintext === true;
+    }
+    return hasTextAffixes.value && isPlaintext.value;
+}
 
 // A `switch` renders visible text inside the control only when the field opts
 // into contextual on/off text (textWhenTrue/textWhenFalse) — e.g. "Product is

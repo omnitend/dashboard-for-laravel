@@ -1121,20 +1121,22 @@ function focusFieldContainer(element: HTMLElement): boolean {
 }
 
 /**
- * DXFieldAffixGroup's plaintext line: a value rendered as static text, with
- * no control behind it.
- */
-const STATIC_VALUE = ".dx-field-affix-plaintext";
-
-/**
- * Whether a field's element shows its value as static text and holds no
- * editable control at all, enabled or not (a disabled one may be enabled
- * once its data loads, so it is still waited for).
+ * Whether a field's element is a DXField showing its OWN value as static
+ * text (#260: a plaintext number, percentage, currency or affixed field),
+ * which DXField marks on its root as `data-dx-static-value`, and holds
+ * nothing focusable outside its label (bvn's `<legend>` and an info button
+ * in it). Such a field has no control and none can appear, so it skips the
+ * wait for one. A consumer's slot is never marked, so a slot that shows a
+ * preview now and a control later, or a picker button, keeps the wait and
+ * the fallback.
  */
 function isStaticValueField(element: HTMLElement): boolean {
-    return (
-        (element.matches(STATIC_VALUE) || element.querySelector(STATIC_VALUE) !== null) &&
-        element.querySelector(EDITABLE_CONTROL) === null
+    if (!element.hasAttribute("data-dx-static-value")) return false;
+    const candidates = element.querySelectorAll<HTMLElement>(
+        `${EDITABLE_CONTROL}, ${ANY_FOCUSABLE}`,
+    );
+    return Array.from(candidates).every(
+        (candidate) => candidate.closest("legend, label") !== null,
     );
 }
 

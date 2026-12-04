@@ -51,6 +51,15 @@ describe('withPrependText', () => {
     ['every', '2', true, 'every 2'],
     ['approx', '0', true, 'approx 0'],
     ['approx', '', true, ''],
+    // A phrase ending in a symbol is spaced; a lone symbol joins.
+    ['Temp °', '5', true, 'Temp ° 5'],
+    ['Qty +', '5', true, 'Qty + 5'],
+    ['Qty +', '-5', true, 'Qty + -5'],
+    ['≈', '5', true, '≈5'],
+    ['≈', '-5', true, '≈-5'],
+    ['±', '5', true, '±5'],
+    // Not a currency sign, so the minus is not moved: "±-5" (left as is).
+    ['±', '-5', true, '±-5'],
   ];
 
   it.each(table)('prepend %j, value %j, numeric %s: %j', (prepend, value, numeric, expected) => {
@@ -83,7 +92,7 @@ describe('numberInputText', () => {
   it('matches what an <input type="number"> shows for the same model', () => {
     const input = document.createElement('input');
     input.type = 'number';
-    for (const model of [120, -2.5, 0, 1e21, 0.1 + 0.2, '42', '1.5e3', 'abc', NaN, Infinity, -Infinity, ' 5 ', '5 ', '', '1,5', '0x10']) {
+    for (const model of [120, -2.5, 0, 1e21, 0.1 + 0.2, '42', '1.5e3', 'abc', NaN, Infinity, -Infinity, ' 5 ', '5 ', '', '1,5', '0x10', '1e309', '-1e9999', '1e400', '1e308']) {
       input.value = String(model);
       expect(numberInputText(model), JSON.stringify(String(model))).toBe(input.value);
     }
@@ -93,7 +102,7 @@ describe('numberInputText', () => {
 });
 
 describe('attrsForPlaintext', () => {
-  it('keeps global and ARIA attributes, drops a control\'s', () => {
+  it('keeps global and descriptive ARIA attributes, drops a control\'s', () => {
     const onBlur = () => {};
     expect(
       attrsForPlaintext({
@@ -103,14 +112,39 @@ describe('attrsForPlaintext', () => {
         title: 'Notice',
         lang: 'fr',
         dir: 'rtl',
-        role: 'status',
         hidden: false,
-        tabindex: -1,
+        inert: false,
+        translate: 'no',
         'data-test': 'n',
         'aria-label': 'Online notice',
+        'aria-labelledby': 'l1',
         'aria-describedby': 'help-1',
+        'aria-details': 'd1',
         'aria-hidden': 'true',
+        'aria-atomic': 'true',
+        'aria-busy': 'false',
+        'aria-current': 'page',
         ariaLive: 'polite',
+        // A control's: dropped.
+        role: 'spinbutton',
+        tabindex: 0,
+        tabIndex: 0,
+        'aria-valuenow': 5,
+        'aria-valuemin': 0,
+        'aria-valuemax': 9,
+        'aria-valuetext': 'five',
+        'aria-required': 'true',
+        ariaRequired: 'true',
+        'aria-readonly': 'true',
+        'aria-invalid': 'true',
+        'aria-autocomplete': 'list',
+        'aria-placeholder': 'x',
+        'aria-multiline': 'false',
+        'aria-activedescendant': 'o1',
+        'aria-expanded': 'false',
+        'aria-controls': 'list-1',
+        'aria-haspopup': 'listbox',
+        'aria-disabled': 'true',
         type: 'number',
         step: 5,
         min: 0,
@@ -133,14 +167,29 @@ describe('attrsForPlaintext', () => {
       title: 'Notice',
       lang: 'fr',
       dir: 'rtl',
-      role: 'status',
       hidden: false,
-      tabindex: -1,
+      inert: false,
+      translate: 'no',
       'data-test': 'n',
       'aria-label': 'Online notice',
+      'aria-labelledby': 'l1',
       'aria-describedby': 'help-1',
+      'aria-details': 'd1',
       'aria-hidden': 'true',
-      ariaLive: 'polite',
+      'aria-atomic': 'true',
+      'aria-busy': 'false',
+      'aria-current': 'page',
+      'aria-live': 'polite',
+    });
+  });
+
+  it('writes camelCase ARIA as the attribute, the kebab-case key winning', () => {
+    expect(attrsForPlaintext({ ariaDescribedby: 'help' })).toEqual({ 'aria-describedby': 'help' });
+    expect(attrsForPlaintext({ ariaDescribedby: 'camel', 'aria-describedby': 'kebab' })).toEqual({
+      'aria-describedby': 'kebab',
+    });
+    expect(attrsForPlaintext({ 'aria-describedby': 'kebab', ariaDescribedby: 'camel' })).toEqual({
+      'aria-describedby': 'kebab',
     });
   });
 
