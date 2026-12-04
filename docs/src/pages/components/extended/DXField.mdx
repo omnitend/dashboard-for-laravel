@@ -163,7 +163,12 @@ const fields = [
   its unit as one line of text ("120 minutes", "every 2 weeks", "20% of
   takings"); an empty value shows nothing rather than a unit on its own.
 - A field with neither option renders exactly as it did before they existed:
-  no input group, no extra markup.
+  no input group, no extra markup. The exception is a `plaintext`
+  `percentage` or `currency`, which is always one line of text, affix or
+  not: "20%", "£12.50", "£12.50 per kg" (earlier versions rendered a borderless
+  input beside grey cells). The amount is shown as the input shows it when
+  blurred (padded to `decimals`, `minorUnits` scaled, an `asFraction`
+  percentage as 0–100), currency digits in tabular figures.
 
 ## Extended Component
 

@@ -1912,6 +1912,17 @@ fieldset:disabled .input-group > .btn.dx-password-reveal {
   }
 }
 
+// The plaintext value with its unit (DXFieldAffixGroup's text: an affixed
+// field, a plaintext percentage or currency, #260). An empty value shows no
+// text, but keeps its line: a zero-width space as generated content gives
+// the element a line box, so the row is as tall as with a value (the
+// borderless input it replaced always had one) and, in a horizontal form,
+// a text baseline to sit on the label's (an empty block's synthesised
+// baseline is its bottom edge, which would push the label down).
+.dx-field-affix-plaintext:empty::before {
+  content: "\200b";
+}
+
 // A field's `prepend`/`append` unit (DXFieldAffixGroup): the same rule as the
 // currency input above, so a long unit wraps rather than crushing the value.
 .dx-field-affix {

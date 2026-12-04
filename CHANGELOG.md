@@ -7,6 +7,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **A `plaintext` `percentage` or `currency` field is now one line of text**,
+  like a plaintext field with `append`/`prepend` ("120 minutes"): "20%",
+  "£12.50", "£12.50 per kg" (#260). The amount reads as the input showed it
+  when blurred (padded to `decimals`, `minorUnits` scaled, an `asFraction`
+  percentage as 0–100); a negative amount reads "-£5.00", a symbol ending in a
+  letter is spaced ("CHF 12.50"), and an empty value shows nothing (the line
+  keeps its height). Currency digits stay tabular figures. **Markup:** there
+  is no input group and no `<input>` any more, so the `.input-group`,
+  `.input-group-text` and `input.form-control-plaintext` of these fields are
+  gone; the value is a
+  `<div class="form-control-plaintext dx-field-affix-plaintext">` (a
+  currency's also carries `dx-currency-input dx-currency-input--plaintext
+  dx-tabular`). With no input in the group, the field's label renders as
+  the fieldset's `<legend>` rather than a `<label for>`, as for an affixed
+  plaintext field. Editable, `readonly` and `disabled` fields are unchanged.
+- **DXCurrencyInput has a `plaintext` prop** that renders the same text
+  (`plaintext` used to be passed through to the input as an attribute). In
+  that state only `class`, `style`, `id` and `data-*` attributes reach the
+  text; the `#append` slot follows the amount after a space (#260).
+- An empty plaintext value with `append`/`prepend` keeps the height of a
+  line of text instead of collapsing to its padding (#260).
+
 ## [0.50.1] - 2026-12-04
 
 ### Fixed

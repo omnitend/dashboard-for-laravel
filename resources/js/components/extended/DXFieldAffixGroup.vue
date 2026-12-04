@@ -12,13 +12,17 @@
   - `plaintext`: the value followed by the unit as one line of static text,
     "120 minutes". An input group around a borderless input would leave the
     unit at the far edge of the row in a grey box. An empty value shows
-    neither, rather than a unit with nothing to qualify.
+    neither, rather than a unit with nothing to qualify. This is the
+    library's ONE plaintext-with-unit rendering: a plaintext percentage
+    ("20%") and a plaintext DXCurrencyInput ("£12.50") use it too (#260).
 -->
 <template>
     <div
         v-if="plaintext"
         class="form-control-plaintext dx-field-affix-plaintext"
-    >{{ plaintextText }}</div>
+    >{{ plaintextText() }}<template v-if="$slots.append && plaintextText() !== ''">{{ " " }}<!--
+          @slot Plaintext only: content after the value, in place of the `append` text (DXCurrencyInput passes its own `#append` slot here).
+        --><slot name="append" /></template></div>
     <DInputGroup v-else class="dx-field-affix">
         <template v-if="prepend" #prepend>
             <span :id="prependId" class="input-group-text">{{ prepend }}</span>
@@ -35,7 +39,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, useId } from "vue";
+import { computed, useId, useSlots } from "vue";
 import DInputGroup from "../base/DInputGroup.vue";
 
 interface Props {
@@ -56,6 +60,7 @@ interface Props {
 }
 
 const props = defineProps<Props>();
+const slots = useSlots();
 
 const idBase = useId();
 const prependId = `${idBase}-prepend`;
@@ -70,15 +75,18 @@ const describedBy = computed<string | undefined>(() => {
     return ids.length > 0 ? ids.join(" ") : undefined;
 });
 
-const plaintextText = computed(() => {
+// A function, not a computed: `useSlots()` is not reactive, so a computed
+// would keep the first render's answer if the `append` slot came or went.
+const plaintextText = (): string => {
     const value = props.value;
     if (value === null || value === undefined || value === "") return "";
     let text = String(value);
     if (props.prepend) text = `${props.prepend} ${text}`;
-    // "20%", not "20 %": a percent sign sits against its number.
-    if (props.append) {
+    // "20%", not "20 %": a percent sign sits against its number. An `append`
+    // slot replaces the text (it is rendered after this, in the template).
+    if (props.append && slots.append === undefined) {
         text += props.append.startsWith("%") ? props.append : ` ${props.append}`;
     }
     return text;
-});
+};
 </script>

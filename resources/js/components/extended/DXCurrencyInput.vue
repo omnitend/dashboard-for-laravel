@@ -37,6 +37,9 @@
   the restored text (a digit typed mid-text and refused moves it there).
   Only typing is checked: a programmatic model value is displayed padded.
 
+  `plaintext` shows the amount as one line of text, "£12.50" (or "£12.50
+  per kg" with `append`), with no input at all (#260).
+
   DXField's `currency` field type renders this leaf; it exists standalone so a
   money input outside a form (an inline table correction, a quick filter)
   doesn't re-inline the `£`-prefix + toFixed + parse foot-guns. On a DXField,
@@ -45,6 +48,26 @@
   as `inputProps` always does.
 -->
 <template>
+    <!-- `plaintext` (#260): the amount as one line of static text, "£12.50"
+         or "£12.50 per kg", through the same element every plaintext value
+         with a unit uses (DXFieldAffixGroup's). Nothing to edit, so none of
+         the input machinery below takes part: no input, no listeners, no
+         live region. Tabular figures from `.dx-tabular`, as the input's
+         amount has them. Only the consumer's class, style, id and data-*
+         attributes reach it; the rest are a control's. -->
+    <DXFieldAffixGroup
+        v-if="plaintext"
+        plaintext
+        class="dx-currency-input dx-currency-input--plaintext dx-tabular"
+        :value="plaintextAmount"
+        :append="append"
+        v-bind="attrsForText($attrs)"
+    >
+        <template v-if="$slots.append" #append>
+            <!-- @slot Trailing content after the input — arbitrary markup, overriding the `append` prop. -->
+            <slot name="append" />
+        </template>
+    </DXFieldAffixGroup>
     <!-- `.dx-currency-input` (theme.scss) keeps the amount usable in a narrow
          container: a minimum width, and a long affix wraps instead. -->
     <!-- One root, always (#220 review): the refusal message goes INSIDE the
@@ -53,6 +76,7 @@
          `has-validation` is bound only while the message is mounted, so a
          field never refused renders exactly the markup it always did. -->
     <DInputGroup
+        v-else
         class="dx-currency-input"
         :class="{ 'has-validation': liveRegionMounted }"
     >
@@ -92,7 +116,6 @@
         <!-- Trailing affix. Conditional so an input with no unit renders the
              exact same markup as before (one prepend, no trailing cell). -->
         <template v-if="append || $slots.append || liveRegionMounted" #append>
-            <!-- @slot Trailing content after the input — arbitrary markup, overriding the `append` prop. -->
             <slot v-if="append || $slots.append" name="append">
                 <span class="input-group-text">{{ append }}</span>
             </slot>
@@ -123,6 +146,7 @@
 import { computed, nextTick, onBeforeUnmount, ref, useAttrs, useId, watch } from "vue";
 import DInputGroup from "../base/DInputGroup.vue";
 import DFormInput from "../base/DFormInput.vue";
+import DXFieldAffixGroup from "./DXFieldAffixGroup.vue";
 
 defineOptions({ inheritAttrs: false });
 
@@ -145,6 +169,10 @@ interface Props {
      *  ("Pint", "per case", "each"). Omit for no trailing cell. The `#append`
      *  slot overrides it when the affix needs to be more than a string. */
     append?: string;
+    /** Show the amount as one line of static text ("£12.50", "£12.50 per
+     *  kg") instead of an input: the value as the input shows it when
+     *  blurred. An empty value shows nothing. */
+    plaintext?: boolean;
 }
 
 const props = withDefaults(defineProps<Props>(), {
@@ -154,6 +182,7 @@ const props = withDefaults(defineProps<Props>(), {
     minorUnits: false,
     step: undefined,
     append: undefined,
+    plaintext: false,
 });
 
 const emit = defineEmits<{
@@ -223,6 +252,32 @@ function format(value: number | null | undefined): string {
     if (!Number.isFinite(num)) return "";
     const major = props.minorUnits ? num / scale.value : num;
     return major.toFixed(safeDecimals.value);
+}
+
+// The plaintext amount (#260): the blurred input's text with the symbol
+// before it, "£12.50"; a minus sign goes before the symbol ("-£5.00"). A
+// symbol ending in a letter or digit ("CHF") is spaced from the amount, as a
+// word unit is; "" for an empty value, so the text shows nothing.
+const plaintextAmount = computed(() => {
+    const amount = format(props.modelValue);
+    if (amount === "") return "";
+    const negative = amount.startsWith("-");
+    const digits = negative ? amount.slice(1) : amount;
+    const symbol = props.currencySymbol ?? "";
+    const separator = /[\p{L}\p{N}]$/u.test(symbol) ? " " : "";
+    return `${negative ? "-" : ""}${symbol}${separator}${digits}`;
+});
+
+// What reaches the plaintext text from the attrs: presentation and hooks,
+// never a control's attributes (`readonly`, `step`, `state`, listeners…).
+function attrsForText(source: Record<string, unknown>): Record<string, unknown> {
+    const forwarded: Record<string, unknown> = {};
+    for (const key of Object.keys(source)) {
+        if (key === "class" || key === "style" || key === "id" || key.startsWith("data-")) {
+            forwarded[key] = source[key];
+        }
+    }
+    return forwarded;
 }
 
 // The shown text tracks a local ref so typing is never reformatted mid-edit
@@ -348,6 +403,23 @@ watch(
         clearRefusal();
     },
     { immediate: true },
+);
+
+// Into or out of `plaintext` (a field's `plaintext` can be a function of the
+// model): the input is unmounted or mounted fresh, so it starts from a clean
+// state. Not every browser sends a blur to an input removed while focused
+// (Chrome does), so its text ("5.5") is resynced here to the padded
+// model ("5.50") and the focus flag dropped, as a blur would;
+// the live region went with the group, so a new group renders the
+// never-refused markup.
+watch(
+    () => props.plaintext,
+    () => {
+        isFocused.value = false;
+        clearRefusal();
+        liveRegionMounted.value = false;
+        resyncFromModel();
+    },
 );
 
 function resyncFromModel(): void {
