@@ -36,6 +36,7 @@
         <DButton variant="primary">Normal</DButton>
         <DButton variant="primary" disabled>Disabled</DButton>
         <DButton variant="link">Link Button</DButton>
+        <DButton variant="link" underline>Underlined Link</DButton>
       </div>
     </div>
 

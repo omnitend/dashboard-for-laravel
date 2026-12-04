@@ -9,6 +9,8 @@
  * - `icon` — a leading Bootstrap Icons glyph (e.g. `icon="save"` → `bi bi-save`).
  * - `iconOnly` — square icon control at the standard height for its size.
  * - `block` — full-width button (the BS5 replacement for the dropped `.btn-block`).
+ * - `underline` — with `variant="link"`, a real link look (navy, underlined)
+ *   instead of the theme's quiet ghost button.
  *
  * @component
  * @example
@@ -18,6 +20,7 @@
  * <DButton :loading="isSaving" loading-text="Saving…">Save</DButton>
  * <DButton icon="trash" icon-only aria-label="Delete" />
  * <DButton block>Continue</DButton>
+ * <DButton variant="link" underline>View invoice</DButton>
  * ```
  */
 import { BButton } from "bootstrap-vue-next";
@@ -106,6 +109,18 @@ interface Props {
   block?: boolean;
 
   /**
+   * With `variant="link"`, render the button as a real link: the theme's link
+   * colour (`--bs-link-color`) with an underline, hovering as links do, instead
+   * of the quiet ghost button `variant="link"` gives by default (body colour,
+   * no underline, grey hover surface). For an inline action that should read
+   * as clickable. Ignored on every other variant, including the `link-*`
+   * colour variants. Disabled, it is the neutral grey text like any disabled
+   * link button.
+   * @default false
+   */
+  underline?: boolean;
+
+  /**
    * Anti-flash: how long (ms) `loading` must stay true before the spinner is
    * shown, so fast actions never flicker one in.
    * @default 500
@@ -126,6 +141,7 @@ const props = withDefaults(defineProps<Props>(), {
   loading: false,
   block: false,
   iconOnly: false,
+  underline: false,
   spinnerDelay: 500,
   minSpinnerTime: 100,
 });
@@ -214,6 +230,7 @@ const hasAdornment = computed(
     :class="[
       { 'd-inline-flex align-items-center justify-content-center gap-2': hasAdornment },
       { 'w-100': block && !iconOnly, 'd-button--icon-only': iconOnly },
+      { 'dx-btn-link--underline': underline && variant === 'link' },
     ]"
     v-bind="$attrs"
   >

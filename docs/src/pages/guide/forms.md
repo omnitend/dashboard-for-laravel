@@ -312,6 +312,8 @@ interface FieldDefinition {
   // Switch (toggle)
   textWhenTrue?: string | ((model) => string)    // Label shown when on (falls back to label)
   textWhenFalse?: string | ((model) => string)   // Label shown when off (falls back to label)
+  switchVariant?: 'success' | 'neutral'          // On-state colour (default 'success')
+  switchPlain?: boolean                          // No filled box: just the label and toggle
 
   // Custom control (component)
   component?: Component             // Rendered with v-model + { field, model } props

@@ -2103,6 +2103,22 @@ $dx-stack-fill: ':is(#{$dx-stack-controls}):not(button, .btn), :not(button, .btn
   }
 }
 
+// DButton `underline` (#244): a link-variant button that reads as a real link
+// (the theme's navy link colour, underlined, hovering as links do) for an
+// inline action that would otherwise read as plain text. DButton adds the
+// class only with `variant="link"`. Disabled keeps the neutral grey text: the
+// disabled rule below paints `--bs-btn-disabled-color`, not these.
+.btn-link.dx-btn-link--underline {
+  --bs-btn-color: var(--bs-link-color);
+  --bs-btn-hover-color: var(--bs-link-hover-color);
+  --bs-btn-active-color: var(--bs-link-hover-color);
+  text-decoration: underline;
+
+  &:hover {
+    background-color: transparent;
+  }
+}
+
 // Disabled buttons: one neutral treatment whatever the variant. Bootstrap's is
 // opacity alone (0.65), so a disabled butter-yellow warning or lime success
 // button kept its colour and still looked pressable. Light grey fill, grey
@@ -2159,6 +2175,53 @@ fieldset:disabled .btn {
   --bs-btn-disabled-bg: var(--bs-btn-bg);
   --bs-btn-disabled-color: var(--bs-btn-color);
   --bs-btn-disabled-border-color: var(--bs-btn-border-color);
+}
+
+// ----------------------------------------------------------------------------
+// DXTable edit/create modal footer (#244)
+// ----------------------------------------------------------------------------
+// Delete on the left, Cancel and the commit button on the right, until the
+// FOOTER is narrower than the threshold; then each button is full width on
+// its own line, commit first, Cancel, Delete last. A container query, so a
+// small modal on a wide screen stacks as a phone does. Global (not scoped in
+// DXTableEditorModal) because BModal teleports the footer.
+//
+// The threshold sits between the widest phone footer and the default (md,
+// 500px) modal's: a full-screen modal on a 430px phone leaves 398px for the
+// row, a 500px modal 466px. 27rem (432px) stacks the first, an `sm` modal
+// (266px) and anything narrower, and leaves md and wider modals on one row.
+$dx-edit-footer-stack-below: 27rem !default;
+
+.dx-edit-footer-container {
+  container: dx-edit-footer / inline-size;
+}
+
+// Without a Delete button there is no start group: the auto margin keeps the
+// end group on the right, as the empty group used to.
+.dx-edit-footer__end {
+  margin-inline-start: auto;
+}
+
+@container dx-edit-footer (max-width: #{$dx-edit-footer-stack-below}) {
+  .dx-edit-footer {
+    flex-direction: column;
+    gap: 0.5rem;
+  }
+
+  // DOM order is Delete, Cancel, commit: the row reverses visually and the
+  // end group's column reverses so the commit button comes first.
+  .dx-edit-footer__start {
+    order: 1;
+  }
+
+  .dx-edit-footer__end {
+    flex-direction: column-reverse;
+    margin-inline-start: 0;
+  }
+
+  .dx-edit-footer .btn {
+    width: 100%;
+  }
 }
 
 // ----------------------------------------------------------------------------

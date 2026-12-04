@@ -381,6 +381,15 @@ because its layout CSS hides `.dashboard-sidebar` unless `<html>` has
 `sidebar-visible`, which its pre-paint script adds only for a stored
 `'false'`. Pinned by `tests/components/DXDashboard.default-open.test.ts`.
 
+**Edit modal footer (#244):** DXTableEditorModal's buttons stack below a
+FOOTER width of 27rem (`$dx-edit-footer-stack-below`, a container query on
+`.dx-edit-footer-container`, global in theme.scss because BModal teleports).
+27rem sits between a 430px phone's full-screen footer (398px) and a 500px md
+modal's (466px). The reorder is visual only: DOM and Tab order stay Delete,
+Cancel, commit. There is no start group without a Delete button; the end
+group's auto margin holds it right. Pinned by
+`DXTableEditorModal-Footer.test.ts`.
+
 DModal is likewise full screen below `sm` by default (`fullscreen="sm"`),
 except `size="sm"`; an explicit `fullscreen` wins because `$attrs` fall
 through onto the root BModal after its own bindings.

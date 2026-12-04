@@ -52,6 +52,16 @@
     </div>
 
     <div class="example-section">
+      <h5>Plain: no box</h5>
+      <DXSwitch v-model="plainOn" label="Visible on the web shop" plain />
+      <DXSwitch v-model="plainNeutral" label="Contains alcohol" on-variant="neutral" plain />
+      <p class="state-display">
+        <code>plain</code> drops the box: just the label and the toggle, still as tall as an
+        input. The toggle keeps its <code>on-variant</code> colours.
+      </p>
+    </div>
+
+    <div class="example-section">
       <h5>Disabled</h5>
       <DXSwitch :model-value="true" label="Locked on" disabled />
       <DXSwitch :model-value="false" label="Locked off" disabled />
@@ -74,6 +84,8 @@ const current = ref(true);
 const on = ref(true);
 const off = ref(false);
 const beta = ref(false);
+const plainOn = ref(true);
+const plainNeutral = ref(false);
 </script>
 
 <style scoped>

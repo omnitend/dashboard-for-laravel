@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- DXTable's edit/create modal stacks its footer buttons full width when the
+  footer is narrow (a phone, or `edit-modal-size="sm"`): Save/Create first,
+  then Cancel, then Delete. It follows the footer's width, not the screen's;
+  md and wider modals keep the one-row footer as before. The footer has
+  stable classes for styling: `dx-edit-footer`, `dx-edit-footer__start`,
+  `dx-edit-footer__end` and `dx-edit-footer__commit` (#244).
+- DXSwitch `plain` (and the `switchPlain` option on a `switch` field):
+  the switch without its filled box, just the label and the toggle in its
+  `onVariant` colours, still as tall as an input. The box stays the
+  default (#244).
+- DButton `underline`: with `variant="link"`, the button reads as a real
+  link (the theme's link colour, underlined) instead of the quiet ghost
+  button. Ignored on other variants (#244).
+
 ## [0.50.1] - 2026-12-04
 
 ### Fixed

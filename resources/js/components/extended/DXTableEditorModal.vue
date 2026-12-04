@@ -204,32 +204,44 @@
                 :other-title="errorSummaryOtherTitle"
                 @select-target="innerForm?.focusErrorTarget($event)"
             />
-            <div class="d-flex justify-content-between w-100">
-                <div>
-                    <DButton
-                        v-if="deleteUrl && !isCreateMode"
-                        variant="danger"
-                        :loading="pendingAction === 'delete'"
-                        loading-text="Deleting..."
-                        :disabled="form?.processing || loading"
-                        @click="emit('delete')"
-                    >
-                        {{ deleteLabel }}
-                    </DButton>
-                </div>
-                <div class="d-flex gap-2">
-                    <DButton variant="secondary" @click="close">
-                        Cancel
-                    </DButton>
-                    <DButton
-                        variant="primary"
-                        :loading="pendingAction === 'save'"
-                        :loading-text="isCreateMode ? 'Creating...' : 'Saving...'"
-                        :disabled="form?.processing || loading"
-                        @click="emit('save')"
-                    >
-                        {{ isCreateMode ? createLabel : saveLabel }}
-                    </DButton>
+            <!-- The actions (#244). The outer element is the size container:
+                 when the FOOTER is narrow (a phone, or a small modal on a wide
+                 screen) theme.scss stacks the buttons full width, commit first
+                 and Delete last. A container query cannot restyle its own
+                 container, hence the two levels. Styles are global (in
+                 theme.scss) because BModal teleports this markup. DOM order
+                 stays Delete, Cancel, commit at every width, so Tab order
+                 never changes with the layout. No start group without a
+                 Delete button; the end group keeps to the right by its own
+                 auto margin. -->
+            <div class="dx-edit-footer-container w-100">
+                <div class="dx-edit-footer d-flex justify-content-between">
+                    <div v-if="deleteUrl && !isCreateMode" class="dx-edit-footer__start">
+                        <DButton
+                            variant="danger"
+                            :loading="pendingAction === 'delete'"
+                            loading-text="Deleting..."
+                            :disabled="form?.processing || loading"
+                            @click="emit('delete')"
+                        >
+                            {{ deleteLabel }}
+                        </DButton>
+                    </div>
+                    <div class="dx-edit-footer__end d-flex gap-2">
+                        <DButton variant="secondary" @click="close">
+                            Cancel
+                        </DButton>
+                        <DButton
+                            class="dx-edit-footer__commit"
+                            variant="primary"
+                            :loading="pendingAction === 'save'"
+                            :loading-text="isCreateMode ? 'Creating...' : 'Saving...'"
+                            :disabled="form?.processing || loading"
+                            @click="emit('save')"
+                        >
+                            {{ isCreateMode ? createLabel : saveLabel }}
+                        </DButton>
+                    </div>
                 </div>
             </div>
         </template>

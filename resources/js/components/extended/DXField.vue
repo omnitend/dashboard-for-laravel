@@ -133,6 +133,7 @@
                 v-else-if="field.type === 'switch' && isHorizontal"
                 v-model="switchModel"
                 :on-variant="field.switchVariant"
+                :plain="field.switchPlain"
                 :disabled="isDisabled || isReadonly || isPlaintext"
                 v-bind="controlPropsWithGuards"
             >
@@ -147,6 +148,7 @@
                 v-else-if="field.type === 'switch'"
                 v-model="switchModel"
                 :on-variant="field.switchVariant"
+                :plain="field.switchPlain"
                 :disabled="isDisabled || isReadonly || isPlaintext"
                 v-bind="controlPropsWithGuards"
             >
