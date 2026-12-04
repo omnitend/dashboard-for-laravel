@@ -24,6 +24,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   amount.", and a pasted number with a huge exponent (`1e-999999999`) no
   longer throws (#273).
 
+### Internal
+
+- CI runs the browser suite against the oldest Vue the peer range allows
+  (3.5.13) as well as the development Vue (`npm run test:vue-floor`), so a
+  bug that only shows on an older Vue, like 0.49.0's broken DXSwitch, fails
+  CI (#266).
+
 ## [0.50.0] - 2026-12-03
 
 ### Changed
