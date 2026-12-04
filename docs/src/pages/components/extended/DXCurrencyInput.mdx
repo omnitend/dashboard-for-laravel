@@ -87,17 +87,20 @@ however long the amount.
   { name: 'minorUnits', type: 'boolean', required: 'No', default: 'false', description: 'Model is stored in integer minor units but shown/edited in major units: display = value / 10^decimals, emit = input × 10^decimals, a whole number because extra places are refused.' },
   { name: 'step', type: 'string | number', required: 'No', default: 'one minor unit', description: 'Input step in MAJOR units (defaults to 0.01 at decimals: 2).' },
   { name: 'append', type: 'string', required: 'No', default: '-', description: 'Trailing affix shown after the input — the unit the amount is per ("Pint", "per case", "each"). Omit for no trailing cell.' },
-  { name: 'plaintext', type: 'boolean', required: 'No', default: 'false', description: 'Show the amount as one line of static text instead of an input: "£12.50", or "£12.50 per kg" with append. The amount is formatted as the input shows it when blurred (padded to decimals, minorUnits scaled), with a minus sign before the symbol ("-£5.00") and a space after a symbol that ends in a letter ("CHF 12.50"). An empty value shows nothing. Digits are tabular figures.' },
+  { name: 'plaintext', type: 'boolean', required: 'No', default: 'false', description: 'Show the amount as one line of static text instead of an input: "£12.50", or "£12.50 per kg" with append. The amount is formatted as the input shows it when blurred (padded to decimals, minorUnits scaled), with a minus sign before a currency sign ("-£5.00"). A symbol ending in a letter (a code such as CHF or kr) is spaced ("CHF 12.50", "CHF -5.00", "kr 12.50"); the symbol is trimmed first. An empty value shows nothing. Digits are tabular figures.' },
 ]} />
 
 ## Slots
 
 <SlotsTable client:load slots={[
-  { name: 'append', description: 'Trailing content after the input — arbitrary markup (a unit picker, a button), overriding the append prop. With plaintext it follows the amount, after a space.' },
+  { name: 'append', description: 'Trailing content after the input — arbitrary markup (a unit picker, a button), overriding the append prop. With plaintext it follows the amount, after a space, inside the line of text: give it plain text or inline markup there, since a `<span class="input-group-text">` written for the input group renders as a grey cell in the middle of the line.' },
 ]} />
 
 Any other attributes (`state`, `placeholder`, `min`, `max`, `disabled`,
 `readonly`, `required`, `aria-*`, …) are forwarded to the
 underlying `DFormInput` — `min`/`max` are in major units. With `plaintext`
-there is no input: only `class`, `style`, `id` and `data-*` attributes reach
-the text element (`.form-control-plaintext.dx-currency-input--plaintext`).
+there is no input: the global and ARIA attributes (`class`, `style`, `id`,
+`title`, `lang`, `dir`, `role`, `hidden`, `inert`, `translate`, `tabindex`,
+`data-*`, `aria-*`) reach the text element
+(`.form-control-plaintext.dx-currency-input--plaintext`), and the input-only
+ones are dropped.

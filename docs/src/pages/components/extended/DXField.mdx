@@ -162,9 +162,12 @@ const fields = [
 - `readonly` keeps the input group. `plaintext` shows the value followed by
   its unit as one line of text ("120 minutes", "every 2 weeks", "20% of
   takings"); an empty value shows nothing rather than a unit on its own.
-  A symbol sits against the value and a word is spaced: `prepend: '£'`
-  reads "£120" (a negative "-£5"), `prepend: 'approx'` reads "approx 120";
-  an `append` starting with "%" joins the number ("20%").
+  A prepend that is a prefix symbol (one ending in a currency sign or other
+  Unicode symbol, `~`, `+`, or in `#` or `@`) sits against the value:
+  `prepend: '£'` reads "£120" (a negative number "-£5"), `'#'` reads "#12".
+  Any other prepend is spaced: "approx. 5", "No. 42", "Tel: 0123", "CHF
+  120". An `append` starting with "%" joins the number ("20%"); any other is
+  spaced.
 - A field with neither option renders exactly as it did before they existed:
   no input group, no extra markup. The exception is a `plaintext` `number`,
   `percentage` or `currency`, which is always one line of text, affix or
@@ -172,8 +175,12 @@ const fields = [
   borderless input, beside grey cells for the last two). The value is shown
   as the input shows it when blurred (padded to `decimals`, `minorUnits`
   scaled, an `asFraction` percentage as 0–100), its digits in tabular
-  figures. Plaintext text-family and date fields still render a borderless
-  input.
+  figures; a model the input would show empty ("abc", `NaN`) shows nothing.
+  The global and ARIA attributes in `inputProps` (`class`, `style`, `id`,
+  `title`, `lang`, `dir`, `role`, `data-*`, `aria-*`, …) reach the text;
+  input-only ones (`step`, `placeholder`, …) do not. `inputProps: {
+  plaintext: true }` renders the text too. Plaintext text-family and date
+  fields still render a borderless input.
 
 ## Extended Component
 

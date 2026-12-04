@@ -1121,6 +1121,24 @@ function focusFieldContainer(element: HTMLElement): boolean {
 }
 
 /**
+ * DXFieldAffixGroup's plaintext line: a value rendered as static text, with
+ * no control behind it.
+ */
+const STATIC_VALUE = ".dx-field-affix-plaintext";
+
+/**
+ * Whether a field's element shows its value as static text and holds no
+ * editable control at all, enabled or not (a disabled one may be enabled
+ * once its data loads, so it is still waited for).
+ */
+function isStaticValueField(element: HTMLElement): boolean {
+    return (
+        (element.matches(STATIC_VALUE) || element.querySelector(STATIC_VALUE) !== null) &&
+        element.querySelector(EDITABLE_CONTROL) === null
+    );
+}
+
+/**
  * Take the user to an error a summary lists: select its tab, wait for the
  * pane to render, look the field up in the form (its marker, anywhere
  * inside the form's element, a teleport target inside the form included),
@@ -1163,6 +1181,15 @@ async function focusErrorTarget(target: ErrorSummarySelection): Promise<void> {
     }
     const path = element.getAttribute("data-dx-field-key") ?? target.fieldKey;
     scrollFieldIntoView(element);
+
+    // A field showing its value as static text (a plaintext number, currency
+    // or affixed field, #260) has no control and none will appear, so the
+    // wait below would only delay the fallback by a second: its container
+    // (the fieldset, named by its legend) takes focus at once instead.
+    if (isStaticValueField(element)) {
+        if (!focusFieldContainer(element)) focusSelectedTab();
+        return;
+    }
 
     const tryFocus = (control: HTMLElement | null): boolean => {
         if (control === null) return false;

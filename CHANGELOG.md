@@ -37,41 +37,49 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   line of text**, like a plaintext field with `append`/`prepend` ("120
   minutes"): "120", "20%", "£12.50", "£12.50 per kg" (#260). The value reads
   as the input showed it when blurred (padded to `decimals`, `minorUnits`
-  scaled, an `asFraction` percentage as 0–100); a negative amount reads
-  "-£5.00", a symbol ending in a letter is spaced ("CHF 12.50"), and an
-  empty value shows nothing (the line keeps its height). The digits of all
-  three are tabular figures (`dx-tabular`), including an affixed plaintext
-  number ("120 minutes"). **Markup:** there is no input group and no
-  `<input>` any more, so the `.input-group`, `.input-group-text` and
-  `input.form-control-plaintext` of these fields are gone; the value is a
+  scaled, an `asFraction` percentage as 0–100), and shows only what that
+  input could hold: a model it would show empty ("abc", `NaN`, `Infinity`,
+  `" 5 "`) shows nothing, with no "%" or unit on its own, and an empty value
+  keeps its line's height. The digits of all three are tabular figures
+  (`dx-tabular`), including an affixed plaintext number ("120 minutes").
+  **Markup:** there is no input group and no `<input>` any more, so the
+  `.input-group`, `.input-group-text` and `input.form-control-plaintext` of
+  these fields are gone; the value is a
   `<div class="form-control-plaintext dx-field-affix-plaintext dx-tabular">`
   (a currency's also carries `dx-currency-input
-  dx-currency-input--plaintext`). With no input in the group, the field's
-  label renders as the fieldset's `<legend>` rather than a `<label for>`,
-  as for an affixed plaintext field. Editable, `readonly` and `disabled`
-  fields are unchanged; plaintext text, email, url, tel and date fields
-  still render a plaintext `<input>`.
-- **A plaintext field's `prepend` symbol sits against the value**: "£120",
-  "@ada", "-£5" for a negative number (the minus goes first), where 0.49.0
-  rendered "£ 120". A `prepend` ending in a letter or digit is still spaced:
-  "approx 120", "CHF 120", "every 2 weeks" (#260).
+  dx-currency-input--plaintext`). Of the attributes passed for the input
+  (`inputProps`, or DXCurrencyInput's own attributes), the global and ARIA
+  ones reach that text: `class`, `style`, `id`, `title`, `lang`, `dir`,
+  `role`, `hidden`, `inert`, `translate`, `tabindex`, `data-*` and `aria-*`
+  (so a consumer's `aria-describedby` still applies); input-only ones
+  (`type`, `step`, `min`, `max`, `placeholder`, `readonly`, listeners…) are
+  dropped. `inputProps: { plaintext: true }` renders the text on all three
+  types alike. With no input in the group, the field's label renders as the
+  fieldset's `<legend>` rather than a `<label for>`, as for an affixed
+  plaintext field, and an error-summary click focuses that field group.
+  Editable, `readonly` and `disabled` fields are unchanged; plaintext text,
+  email, url, tel and date fields still render a plaintext `<input>`.
+- **A plaintext field's `prepend` joins the value when it is a prefix
+  symbol**: one ending in a Unicode symbol (currency signs, `~`, `+`, `<`,
+  `>`) or in `#` or `@` reads "£120", "R$120", "~3", "#12", "@ada", where
+  0.49.0 rendered "£ 120". Any other prepend is spaced as before:
+  "approx. 5", "No. 42", "Tel: 0123", "CHF 120", "kr 120". The prepend is
+  trimmed first ("CHF " reads as "CHF"). A negative number after a currency
+  sign puts its minus first ("-£5"); text values are never rearranged
+  (#260).
 - **DXCurrencyInput has a `plaintext` prop** that renders the same text
-  (`plaintext` used to be passed through to the input as an attribute). In
-  that state only `class`, `style`, `id` and `data-*` attributes reach the
-  text; the `#append` slot follows the amount after a space (#260).
+  (`plaintext` used to be passed through to the input as an attribute); the
+  `#append` slot follows the amount after a space (#260).
 - An empty plaintext value with `append`/`prepend` keeps the height of a
   line of text instead of collapsing to its padding (#260).
-
-### Fixed
-
-- In a vertical form, a field labelled by a `<legend>` (radio and
-  checkbox groups, switch-list rows, a `value(<key>)` slot, a repeater,
-  every plaintext field without an `<input>`) put its content 3px lower
-  than a field with an input, and its row was 3px taller: the legend kept
-  `.col-form-label`'s bottom padding where a `<label>` has the form-label
-  margin. It now has the label's spacing, so such rows sit 3px higher. This
-  applies to any vertical `DFormGroup` without a single input. Horizontal
-  rows do not move (#260).
+- **Vertical form groups labelled by a `<legend>` sit 3px tighter.** A
+  group with no single input (radio and checkbox groups, switch-list rows,
+  a `value(<key>)` slot, a repeater, every plaintext field without an
+  `<input>`) put its content 3px lower than a field with an input, and its
+  row was 3px taller: the legend kept `.col-form-label`'s bottom padding
+  where a `<label>` has the form-label margin. It now has the label's
+  spacing. This also moves a consumer's own vertical `DFormGroup` without a
+  single input. Horizontal rows do not move (#260).
 
 ## [0.50.1] - 2026-12-04
 
