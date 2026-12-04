@@ -289,7 +289,7 @@ defineOptions({
 **Key Patterns:**
 1. **Dynamic slot forwarding**: Use `v-for="(_, name) in $slots"` to forward all slots
 2. **Attribute inheritance**: Use `v-bind="$attrs"` to pass through all props
-3. **inheritAttrs: false**: Prevent automatic attribute inheritance for better control
+3. **inheritAttrs: false**: Prevent automatic attribute inheritance for better control. Required whenever the root binds `$attrs` (otherwise Vue applies them twice, doubling class tokens once the root has a class of its own, as DButton did); `tests/components/attrs-root-bind-guard.test.ts` fails on any SFC that forgets it.
 
 ### DXDashboardSidebar
 
@@ -382,8 +382,8 @@ because its layout CSS hides `.dashboard-sidebar` unless `<html>` has
 `'false'`. Pinned by `tests/components/DXDashboard.default-open.test.ts`.
 
 DModal is likewise full screen below `sm` by default (`fullscreen="sm"`),
-except `size="sm"`; an explicit `fullscreen` wins because `$attrs` fall
-through onto the root BModal after its own bindings.
+except `size="sm"`; an explicit `fullscreen` wins because the template binds
+`$attrs` onto BModal after its own bindings.
 
 **Styling Notes:**
 - Uses CSS variables for colours (`var(--bs-dark)`, `var(--bs-nav-link-color)`)

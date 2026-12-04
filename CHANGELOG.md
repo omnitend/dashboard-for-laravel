@@ -84,7 +84,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - DButton applied each consumer attribute twice (an array or object
   `class` rendered every class name twice). Attributes now reach the
-  button once (#244).
+  button once (#244). The 22 other wrappers that bind `$attrs` on their
+  root the same way (DAccordionItem, DAlert, DBadge, DCard, DCol,
+  DContainer, DDropdownDivider, DDropdownItem, DFormGroup, DFormInput,
+  DFormTextarea, DListGroupItem, DModal, DNav, DNavbarBrand, DNavbarNav,
+  DNavbarToggle, DNavItem, DOffcanvas, DPagination, DRow, DSpinner) now
+  apply them once too. Their rendered markup is unchanged: the repeat only
+  showed as doubled class names on a root with a class of its own, which
+  none of them has yet.
 - A DXForm with `layout: "auto"` or a DXStackingTable that was hidden
   (`v-show`, an inactive tab, a closed modal) and shown again at a width
   just above its threshold (within 24px) came back on the narrow layout,
