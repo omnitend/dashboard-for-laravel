@@ -756,12 +756,23 @@ plaintext number or percentage takes DXNumericField's affix branch ("%" is
 a percentage's trailing unit) with `dx-tabular`, and DXCurrencyInput's
 `plaintext` PROP renders DXFieldAffixGroup's text ("£12.50", plus `append`)
 with `dx-tabular`, bypassing the input machinery (no input, listeners or
-live region); only class/style/id/data-* reach it. DXFieldAffixGroup's text
-is the ONE plaintext rendering for a value with a unit: don't add another.
-How value and unit join is `utils/affixText.ts`, shared by both: a prepend
-ending in a letter or digit is spaced ("approx 120", "CHF 12.50"), a
-symbol joins ("£120", "-£5": the minus goes first); an append starting
-with "%" joins, any other is spaced. Plaintext text-family and date fields
+live region). DXFieldAffixGroup's text is the ONE plaintext rendering
+for a value with a unit: don't add another. `utils/affixText.ts` holds
+the shared rules, used by both: `attrsForPlaintext` (an ALLOW rule for
+global and ARIA attributes, so `aria-describedby` from `inputProps` still
+reaches the text; input-only ones dropped), `numberInputText` (show only
+what `<input type="number">` would: "abc"/NaN/" 5 " show empty), and the
+joining. A prepend is SPACED by default ("approx. 5", "No. 42", "Tel:
+0123", "CHF 12.50", the 0.49.0 behaviour); it joins only when the TRIMMED
+prepend ends in `\p{S}` or `#`/`@` ("£120", "#12", "@ada"). The minus
+moves first ("-£5") only for a caller-declared numeric value after a
+currency sign (`\p{Sc}`), never sniffed from text. An append starting
+with "%" joins, any other is spaced. `inputProps: { plaintext: true }`
+renders text on number/percentage too (`showsText`), as it does on
+currency. DXForm's `focusErrorTarget` sends a field holding a
+`.dx-field-affix-plaintext` and no editable control straight to its
+fieldset (`focusFieldContainer`) instead of the ~1s wait for a control
+(`isStaticValueField`). Plaintext text-family and date fields
 still render a plaintext `<input>`. With no input registered, BFormGroup
 renders the label as the fieldset's `<legend>` (`col-form-label pt-0`);
 in a VERTICAL group theme.scss gives that legend a label's spacing

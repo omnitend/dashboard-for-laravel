@@ -53,28 +53,29 @@
          with a unit uses (DXFieldAffixGroup's). Nothing to edit, so none of
          the input machinery below takes part: no input, no listeners, no
          live region. Tabular figures from `.dx-tabular`, as the input's
-         amount has them. Only the consumer's class, style, id and data-*
-         attributes reach it; the rest are a control's. -->
+         amount has them. Global and ARIA attributes reach it (class, style,
+         id, title, lang, dir, role, data-*, aria-*: utils/affixText's
+         `attrsForPlaintext`); the rest are a control's. -->
     <DXFieldAffixGroup
         v-if="plaintext"
         plaintext
         class="dx-currency-input dx-currency-input--plaintext dx-tabular"
         :value="plaintextAmount"
         :append="append"
-        v-bind="attrsForText($attrs)"
+        v-bind="attrsForPlaintext($attrs)"
     >
         <template v-if="$slots.append" #append>
             <!-- @slot Trailing content after the input — arbitrary markup, overriding the `append` prop. -->
             <slot name="append" />
         </template>
     </DXFieldAffixGroup>
-    <!-- `.dx-currency-input` (theme.scss) keeps the amount usable in a narrow
-         container: a minimum width, and a long affix wraps instead. -->
-    <!-- One root, always (#220 review): the refusal message goes INSIDE the
-         group as its last child, Bootstrap's documented shape for feedback in
-         an input group (`has-validation` keeps the last control's corners).
-         `has-validation` is bound only while the message is mounted, so a
-         field never refused renders exactly the markup it always did. -->
+    <!-- The input group, one root (#220 review): `.dx-currency-input`
+         (theme.scss) keeps the amount usable in a narrow container (a
+         minimum width; a long affix wraps instead), and the refusal message
+         goes INSIDE the group as its last child, Bootstrap's shape for
+         feedback in an input group. `has-validation` is bound only while
+         the message is mounted, so a field never refused renders exactly
+         the markup it always did. -->
     <DInputGroup
         v-else
         class="dx-currency-input"
@@ -147,7 +148,7 @@ import { computed, nextTick, onBeforeUnmount, ref, useAttrs, useId, watch } from
 import DInputGroup from "../base/DInputGroup.vue";
 import DFormInput from "../base/DFormInput.vue";
 import DXFieldAffixGroup from "./DXFieldAffixGroup.vue";
-import { withPrependText } from "../../utils/affixText";
+import { attrsForPlaintext, withPrependText } from "../../utils/affixText";
 
 defineOptions({ inheritAttrs: false });
 
@@ -257,23 +258,13 @@ function format(value: number | null | undefined): string {
 
 // The plaintext amount (#260): the blurred input's text with the symbol
 // before it, joined as any plaintext prepend is (utils/affixText): "£12.50",
-// "-£5.00", "CHF 12.50". "" for an empty value, so the text shows nothing.
+// "-£5.00", "CHF 12.50", "CHF -5.00". "" for an empty value, so the text
+// shows nothing.
 const plaintextAmount = computed(() => {
     const amount = format(props.modelValue);
-    return amount === "" ? "" : withPrependText(props.currencySymbol, amount);
+    return withPrependText(props.currencySymbol, amount, { numeric: true });
 });
 
-// What reaches the plaintext text from the attrs: presentation and hooks,
-// never a control's attributes (`readonly`, `step`, `state`, listeners…).
-function attrsForText(source: Record<string, unknown>): Record<string, unknown> {
-    const forwarded: Record<string, unknown> = {};
-    for (const key of Object.keys(source)) {
-        if (key === "class" || key === "style" || key === "id" || key.startsWith("data-")) {
-            forwarded[key] = source[key];
-        }
-    }
-    return forwarded;
-}
 
 // The shown text tracks a local ref so typing is never reformatted mid-edit
 // (reactive reformatting would round "3." to "3.00" under the user's cursor).

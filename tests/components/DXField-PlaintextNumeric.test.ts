@@ -152,25 +152,137 @@ describe('plaintext numbers and percentages use tabular figures, like currency',
   });
 });
 
-describe('a plaintext prepend: a symbol sits against the value, a word is spaced', () => {
+describe('a plaintext prepend: a prefix symbol sits against the value, anything else is spaced', () => {
   it.each([
     ['£', 120, '£120'],
     ['£', -5, '-£5'],
     ['CHF', 120, 'CHF 120'],
+    ['CHF', -5, 'CHF -5'],
     ['approx', 120, 'approx 120'],
+    ['approx.', 5, 'approx. 5'],
+    ['No.', 42, 'No. 42'],
     ['approx', -5, 'approx -5'],
     ['every', 2, 'every 2'],
     ['~', 3, '~3'],
-  ] as Array<[string, number, string]>)('prepend %s, value %s: "%s"', async (prepend, value, expected) => {
+  ] as Array<[string, number, string]>)('number, prepend %s, value %s: "%s"', async (prepend, value, expected) => {
     expect(
       await plaintextOf({ key: 'value', type: 'number', label: 'Value', prepend, plaintext: true }, { value }),
     ).toBe(expected);
   });
 
-  it('a text field with a symbol prepend', async () => {
+  it.each([
+    ['@', 'ada', '@ada'],
+    ['Tel:', '0123', 'Tel: 0123'],
+    // Text is never treated as a number: its minus stays where it is.
+    ['#', '-12', '#-12'],
+    ['£', '-5', '£-5'],
+  ])('text, prepend %s, value %s: "%s"', async (prepend, value, expected) => {
     expect(
-      await plaintextOf({ key: 'handle', type: 'text', label: 'Handle', prepend: '@', plaintext: true }, { handle: 'ada' }),
-    ).toBe('@ada');
+      await plaintextOf({ key: 'handle', type: 'text', label: 'Handle', prepend, plaintext: true }, { handle: value }),
+    ).toBe(expected);
+  });
+
+  it('a currency symbol with a trailing space reads like the trimmed one', async () => {
+    const price = (currencySymbol: string): FieldDefinition =>
+      ({ key: 'price', type: 'currency', label: 'Price', currencySymbol, plaintext: true }) as FieldDefinition;
+    expect(await plaintextOf(price('CHF '), { price: -5 })).toBe('CHF -5.00');
+    expect(await plaintextOf(price('CHF'), { price: -5 })).toBe('CHF -5.00');
+  });
+});
+
+describe('a plaintext number or percentage shows only what its input could hold', () => {
+  /** What an <input type="number"> shows for this model: the reference. */
+  const inputShows = (model: unknown) => {
+    const input = document.createElement('input');
+    input.type = 'number';
+    input.value = String(model);
+    return input.value;
+  };
+
+  it.each(['abc', NaN, Infinity, -Infinity, ' 5 ', '1,5'])('number model %j', async (model) => {
+    expect(inputShows(model)).toBe('');
+    expect(
+      await plaintextOf({ key: 'value', type: 'number', label: 'Value', append: 'units', plaintext: true } as FieldDefinition, { value: model }),
+    ).toBe('');
+  });
+
+  it.each(['abc', NaN, Infinity, ' 5 '])('percentage model %j shows no "%" on its own', async (model) => {
+    expect(
+      await plaintextOf({ key: 'value', type: 'percentage', label: 'Value', plaintext: true } as FieldDefinition, { value: model }),
+    ).toBe('');
+    // asFraction scales what Number() can read, as the editable input does:
+    // " 5 " is 5, shown as 500 there, so only the unreadable ones are empty.
+    if (model !== ' 5 ') {
+      expect(
+        await plaintextOf({ key: 'value', type: 'percentage', label: 'Value', asFraction: true, plaintext: true } as FieldDefinition, { value: model }),
+      ).toBe('');
+    }
+  });
+
+  it('asFraction agrees with the editable input for a padded numeric string', async () => {
+    const field = { key: 'value', type: 'percentage', label: 'Value', asFraction: true } as FieldDefinition;
+    const { root } = renderField(field, { value: ' 0.5 ' });
+    await flush();
+    const shownByInput = (root.querySelector('input') as HTMLInputElement).value;
+    expect(shownByInput).toBe('50');
+    expect(await plaintextOf({ ...field, plaintext: true } as FieldDefinition, { value: ' 0.5 ' })).toBe(`${shownByInput}%`);
+  });
+
+  it('a numeric string the input can hold is shown as given', async () => {
+    expect(inputShows('42')).toBe('42');
+    expect(await plaintextOf({ key: 'value', type: 'number', label: 'Value', plaintext: true } as FieldDefinition, { value: '42' })).toBe('42');
+  });
+});
+
+describe('attributes passed for the control reach the plaintext text', () => {
+  const inputProps = {
+    class: 'text-end consumer',
+    id: 'value-text',
+    'data-test': 'value',
+    title: 'The value',
+    lang: 'fr',
+    dir: 'ltr',
+    'aria-describedby': 'consumer-help',
+    'aria-label': 'Value, read only',
+    step: 5,
+    placeholder: 'Type here',
+    min: 0,
+  };
+
+  it.each(['number', 'percentage', 'currency'] as const)('%s', async (type) => {
+    const { root } = renderField(
+      { key: 'value', type, label: 'Value', plaintext: true, inputProps } as FieldDefinition,
+      { value: 20 },
+    );
+    await flush();
+    const text = root.querySelector('.dx-field-affix-plaintext')!;
+    expect(text.classList.contains('text-end')).toBe(true);
+    expect(text.classList.contains('consumer')).toBe(true);
+    expect(text.classList.contains('dx-tabular')).toBe(true);
+    expect(text.id).toBe('value-text');
+    for (const [name, value] of [
+      ['data-test', 'value'],
+      ['title', 'The value'],
+      ['lang', 'fr'],
+      ['dir', 'ltr'],
+      ['aria-describedby', 'consumer-help'],
+      ['aria-label', 'Value, read only'],
+    ]) {
+      expect(text.getAttribute(name!), `${type} ${name}`).toBe(value);
+    }
+    for (const name of ['step', 'placeholder', 'min', 'type', 'readonly', 'plaintext']) {
+      expect(text.hasAttribute(name), `${type} ${name}`).toBe(false);
+    }
+  });
+
+  it.each(['number', 'percentage', 'currency'] as const)('inputProps: { plaintext: true } on a %s renders the text too', async (type) => {
+    const { root } = renderField(
+      { key: 'value', type, label: 'Value', inputProps: { plaintext: true } } as FieldDefinition,
+      { value: 20 },
+    );
+    await flush();
+    expect(root.querySelector('input')).toBeNull();
+    expect(root.querySelector('.dx-field-affix-plaintext')).not.toBeNull();
   });
 });
 
@@ -440,17 +552,24 @@ describe('plaintext percentage and currency rows line up with their labels', () 
     for (const { key, label, value } of rows) {
       // Side by side, not stacked: the instrument is reading a horizontal row.
       expect(value.getBoundingClientRect().left, key!).toBeGreaterThan(label.getBoundingClientRect().right);
+      // The empty value is measured below, without a probe: one inserted
+      // into it would stop it matching `:empty`.
+      if (key === 'nothing') continue;
       expect(Math.abs(baseline(value) - baseline(label)), key!).toBeLessThan(0.5);
     }
   });
 
-  it('vertical: each value sits the same distance below its label as the affixed field', async () => {
-    const rows = await mountRows('vertical');
-    const gaps = rows.map(({ label, value }) => baseline(value) - baseline(label));
-    expect(gaps[0]).toBeGreaterThan(20);
-    for (const [index, gap] of gaps.entries()) {
-      expect(Math.abs(gap - gaps[0]!), rows[index]!.key!).toBeLessThan(0.5);
-    }
+  it('horizontal: an empty value keeps a filled one\'s box, so its line holds its place', async () => {
+    const rows = await mountRows('horizontal');
+    const row = (key: string) => rows.find((candidate) => candidate.key === key)!;
+    const offsetFromLabel = (key: string) =>
+      row(key).value.getBoundingClientRect().top - row(key).label.getBoundingClientRect().top;
+    expect(row('nothing').value.textContent).toBe('');
+    expect(row('nothing').value.matches(':empty')).toBe(true);
+    const filledHeight = row('price').value.getBoundingClientRect().height;
+    expect(filledHeight).toBeGreaterThan(20);
+    expect(Math.abs(row('nothing').value.getBoundingClientRect().height - filledHeight)).toBeLessThan(0.5);
+    expect(Math.abs(offsetFromLabel('nothing') - offsetFromLabel('price'))).toBeLessThan(0.5);
   });
 });
 
@@ -482,13 +601,14 @@ describe('legend-labelled and label-labelled rows space alike', () => {
       render: () =>
         h(BApp, {}, () =>
           h(DXForm, {
-            form: useForm({ text: 'Ada', notice: 120, price: 12.5, radio: 'a', checks: ['a'] }),
+            form: useForm({ text: 'Ada', notice: 120, price: 12.5, nothing: null, radio: 'a', checks: ['a'] }),
             showSubmit: false,
             layout,
             fields: [
               { key: 'text', type: 'text', label: 'Name' },
               { key: 'notice', type: 'number', label: 'Online notice', plaintext: true },
               { key: 'price', type: 'currency', label: 'Price', plaintext: true },
+              { key: 'nothing', type: 'currency', label: 'Deposit', plaintext: true },
               { key: 'radio', type: 'radio', label: 'Portion', options },
               { key: 'checks', type: 'checkbox-group', label: 'Sizes', options },
             ],
@@ -509,6 +629,7 @@ describe('legend-labelled and label-labelled rows space alike', () => {
         text: contentTop('text', 'input'),
         notice: contentTop('notice', '.form-control-plaintext'),
         price: contentTop('price', '.form-control-plaintext'),
+        nothing: contentTop('nothing', '.form-control-plaintext'),
         radio: contentTop('radio', '.form-check'),
         checks: contentTop('checks', '.form-check'),
       },
@@ -521,12 +642,13 @@ describe('legend-labelled and label-labelled rows space alike', () => {
     expect(field('text').querySelector('label.form-label')).not.toBeNull();
     expect(field('notice').querySelector(':scope > legend')).not.toBeNull();
     expect(gaps.text).toBeGreaterThan(5);
-    for (const key of ['notice', 'price', 'radio', 'checks'] as const) {
+    for (const key of ['notice', 'price', 'nothing', 'radio', 'checks'] as const) {
       expect(Math.abs(gaps[key] - gaps.text), key).toBeLessThan(0.5);
     }
     const height = (key: string) => field(key).getBoundingClientRect().height;
-    expect(Math.abs(height('notice') - height('text'))).toBeLessThan(0.5);
-    expect(Math.abs(height('price') - height('text'))).toBeLessThan(0.5);
+    for (const key of ['notice', 'price', 'nothing']) {
+      expect(Math.abs(height(key) - height('text')), key).toBeLessThan(0.5);
+    }
   });
 
   it('horizontal: the legend keeps the padding that centres it on the control', async () => {

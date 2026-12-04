@@ -161,6 +161,13 @@ describe('tabular figures (#215)', () => {
         screen.container.querySelector(`[data-dx-field-key="${key}"] .dx-field-affix-plaintext`)!;
       expect(text('ones').textContent).toBe('1111');
       expect(text('eightsRate').textContent).toBe('80.8%');
+      // Positive control: the same text in a non-tabular element beside them
+      // (the field's own label, in the body face) differs in width, so an
+      // equal pair below is not a blind ruler.
+      const label = screen.container.querySelector('[data-dx-field-key="ones"] .dx-field-label__text')!;
+      expect(getComputedStyle(label).fontVariantNumeric).not.toContain('tabular-nums');
+      const control = { ones: spanWidth(label, '1111', ''), zeros: spanWidth(label, '8000', '') };
+      expect(control.zeros - control.ones).toBeGreaterThan(2);
       expect(Math.abs(textWidth(text('ones')) - textWidth(text('eights'))), 'number').toBeLessThan(0.05);
       expect(Math.abs(textWidth(text('onesRate')) - textWidth(text('eightsRate'))), 'percentage').toBeLessThan(0.05);
     } finally {
