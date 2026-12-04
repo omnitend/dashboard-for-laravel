@@ -7,6 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- DXCurrencyInput with `minorUnits` stores long amounts exactly: the minor
+  units now come from the typed digits, so `12345678901234.56` is
+  `1234567890123456` (it was `1234567890123460`) (#273).
+- DXCurrencyInput refuses extra decimal places written with an exponent:
+  `1.000000000000001e0` at 2 decimals was accepted (#273).
+- A `formatter` passed to DXCurrencyInput through `inputProps` runs on every
+  input, and only on input (no longer on `change`), so it can no longer
+  leave the field showing a different amount from the one stored. Output a
+  number input cannot hold (`" 5 "`, `"5."`) is ignored. A `debounce` (or a
+  `BApp` default debounce or formatter for `BFormInput`) no longer applies
+  to the currency input (#273).
+- DXCurrencyInput refuses an amount too large to store, with "Use a smaller
+  amount.", and a pasted number with a huge exponent (`1e-999999999`) no
+  longer throws (#273).
+
 ### Internal
 
 - CI runs the browser suite against the oldest Vue the peer range allows
