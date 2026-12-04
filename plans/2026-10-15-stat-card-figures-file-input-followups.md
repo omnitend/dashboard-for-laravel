@@ -12,7 +12,8 @@ design during review: the first build (refused text held on screen in an
 invalid state, `setCustomValidity`) let DXTable's modal Save store the old
 amount, so a third decimal is now UNDONE as it is typed, with a message in the
 input group (CLAUDE.md "DXCurrencyInput decimals (#220)"). Remaining
-precision/two-owner items are #273.
+precision/two-owner items were #273, shipped in 0.50.1 (DXCurrencyInput
+now drives BFormInput controlled and converts minor units from the digits).
 
 - **#217: desktop sidebar open on a first visit.** `defaultHidden` in
   DXDashboard is `!dashboardId`, chosen for the docs site. Decision: default
