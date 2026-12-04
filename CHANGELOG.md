@@ -63,7 +63,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   line, Save/Create first, then Cancel, then Delete, and in that order in
   the DOM, so Tab follows it too. It follows the footer's width, not the
   screen's; md and wider modals keep the one-row footer (Delete, Cancel,
-  Save), now with a 0.5rem gap between Delete and Cancel. **Markup:** the
+  Save), now with a 0.5rem gap between Delete and Cancel, and all three
+  buttons the same height when a long label wraps. While a footer button
+  has focus the layout does not change: resizing or rotating then keeps
+  the old layout (its buttons wrap their labels to fit) until focus moves
+  on, so focus is never lost from under the user. **Markup:** the
   row is wrapped in a new `.dx-edit-footer-container` and no longer
   carries `w-100`; there is no empty start `<div>` in create mode or
   without a `deleteUrl`, so a child or `:first-child` selector written

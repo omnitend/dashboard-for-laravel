@@ -204,8 +204,9 @@
                 :other-title="errorSummaryOtherTitle"
                 @select-target="innerForm?.focusErrorTarget($event)"
             />
-            <!-- The actions (#244). One owner decides the layout: the
-                 container's measured width (`footerStacked`, below). Wide:
+            <!-- The actions (#244). One owner decides the layout:
+                 `footerStacked` (below), the measured width, held while a
+                 footer button has focus. Wide:
                  Delete on the left, Cancel and the commit button on the
                  right. Narrow (a phone, or a small modal on a wide screen):
                  one full-width button per line, commit first, then Cancel,
@@ -215,7 +216,11 @@
                  (theme.scss) because BModal teleports this markup. No start
                  group without a Delete button; the end group keeps to the
                  right by its own auto margin. -->
-            <div ref="footerContainer" class="dx-edit-footer-container w-100">
+            <div
+                ref="footerContainer"
+                class="dx-edit-footer-container w-100"
+                @focusout="onFooterFocusOut"
+            >
                 <div
                     class="dx-edit-footer d-flex justify-content-between"
                     :class="{ 'dx-edit-footer--stacked': footerStacked }"
@@ -337,18 +342,58 @@ const EDIT_FOOTER_STACK_BELOW_PX = 432;
 
 const footerContainer = ref<HTMLElement | null>(null);
 
-// The one owner of "stacked": the template's DOM order and theme.scss's
-// `.dx-edit-footer--stacked` rules both read it, so they cannot disagree.
-// Like DXForm's auto layout and DXStackingTable: stacked until measured
-// (`initialWidth` 0, also the SSR render), and a 24px band so a scrollbar
-// appearing because the stacked footer is taller cannot flip it back. The
-// first measurement arrives in the ResizeObserver delivery of the frame the
-// footer is first laid out, and Vue patches in that delivery's microtasks,
-// before the frame paints, so a wide modal never paints stacked.
-const { isBelow: footerStacked } = useContainerWidth(footerContainer, {
+// The width decides the DESIRED layout. Like DXForm's auto layout and
+// DXStackingTable: stacked until measured (`initialWidth` 0, also the SSR
+// render), and a 24px band so a scrollbar appearing because the stacked
+// footer is taller cannot flip it back. The first measurement arrives in the
+// ResizeObserver delivery of the frame the footer is first laid out, and Vue
+// patches in that delivery's microtasks, before the frame paints, so a wide
+// modal never paints stacked.
+const { isBelow: footerWantsStacked } = useContainerWidth(footerContainer, {
     threshold: EDIT_FOOTER_STACK_BELOW_PX,
     hysteresis: 24,
 });
+
+/**
+ * The APPLIED layout, the one owner of "stacked": the template's DOM order and
+ * theme.scss's `.dx-edit-footer--stacked` rules both read it.
+ *
+ * It follows the desired layout at once, EXCEPT while focus is inside the
+ * footer: a new layout reorders the buttons, and moving a focused node blurs
+ * it. Restoring focus afterwards does not work in a real modal: BModal's focus
+ * trap sees the move as a removal and focuses the dialog after Vue's patch.
+ * So with a footer button focused (a phone rotated, a window resized) the old
+ * layout stays until focus leaves the footer, and then the new one applies.
+ */
+const footerStacked = ref<boolean>(footerWantsStacked.value);
+
+const focusIsInFooter = (): boolean => {
+    if (typeof document === "undefined") return false;
+    const active = document.activeElement;
+    return active !== null && footerContainer.value?.contains(active) === true;
+};
+
+function applyFooterLayout(): void {
+    if (footerStacked.value !== footerWantsStacked.value && !focusIsInFooter()) {
+        footerStacked.value = footerWantsStacked.value;
+    }
+}
+
+// `sync`, so the applied layout changes in the same tick as the measurement
+// (the no-flash guarantee above holds for the applied layout too).
+watch(footerWantsStacked, applyFooterLayout, { flush: "sync" });
+
+// Focus leaving the footer releases a held layout. Checked after the event:
+// during `focusout` the new focus is not set yet, and when the WINDOW loses
+// focus `focusout` fires while the button stays the active element (still
+// held, so nothing moves under it when the window comes back).
+function onFooterFocusOut(): void {
+    setTimeout(applyFooterLayout, 0);
+}
+
+// Closing (hidden, so no more measurements) or reopening the modal also
+// applies whatever is pending, in case focus left without a `focusout`.
+watch(() => props.show, () => applyFooterLayout());
 
 /** Delete group, then the Cancel/commit group; reversed when stacked. */
 const footerGroupOrder = computed<Array<"start" | "end">>(() => {
@@ -359,41 +404,6 @@ const footerGroupOrder = computed<Array<"start" | "end">>(() => {
 /** Cancel then commit on one row; commit first when stacked. */
 const endActionOrder = computed<Array<"cancel" | "commit">>(() =>
     footerStacked.value ? ["commit", "cancel"] : ["cancel", "commit"],
-);
-
-// Moving a focused button (the reorder above) blurs it in the browser, so a
-// layout flip while one has focus (a phone rotated, a window resized) would
-// drop focus to the body. Note it before the patch, restore it after, but
-// only if focus really fell back to the document: a handler that moved it
-// on purpose during the flip (a focusout sending it to the form) wins.
-let footerFocusBeforeFlip: HTMLElement | null = null;
-watch(
-    footerStacked,
-    () => {
-        const active = document.activeElement;
-        footerFocusBeforeFlip =
-            active instanceof HTMLElement && footerContainer.value?.contains(active) === true
-                ? active
-                : null;
-    },
-    { flush: "pre" },
-);
-watch(
-    footerStacked,
-    () => {
-        const element = footerFocusBeforeFlip;
-        footerFocusBeforeFlip = null;
-        const active = document.activeElement;
-        const focusFellToDocument = active === null || active === document.body;
-        if (
-            element !== null &&
-            focusFellToDocument &&
-            footerContainer.value?.contains(element) === true
-        ) {
-            element.focus({ preventScroll: true });
-        }
-    },
-    { flush: "post" },
 );
 
 /** The inner form: its resolved error rows, and focusing an errored field. */

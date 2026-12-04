@@ -190,12 +190,12 @@ export function useContainerWidth(
 
     /**
      * A hidden element (`display: none`: a `v-show`, an inactive tab pane, a
-     * closed modal that stays mounted) reports a 0 by 0 box. That is not a
-     * measurement: counting it latched `isBelow` "from a measurement", so
-     * when the element came back at a width inside the hysteresis band it
-     * kept the narrow layout, where a first render at the same width is
-     * wide. So a 0 by 0 entry publishes nothing and marks the next real
-     * width to be judged against the plain threshold.
+     * closed modal that stays mounted) reports 0 by 0 boxes (`isNotRendered`).
+     * That is not a measurement: counting it latched `isBelow` "from a
+     * measurement", so when the element came back at a width inside the
+     * hysteresis band it kept the narrow layout, where a first render at the
+     * same width is wide. So such an entry publishes nothing and marks the
+     * next real width to be judged against the plain threshold.
      */
     function schedule(nextWidth: number, rendered: boolean): void {
         if (!rendered) {
@@ -237,6 +237,27 @@ export function useContainerWidth(
             return (entry.target as HTMLElement).getBoundingClientRect().width;
         }
         return entry.contentRect.width;
+    }
+
+    /**
+     * True for an element that is not rendered (`display: none`): its content
+     * box AND its border box are 0 by 0. Both, whichever box is observed: an
+     * empty element with padding or a border has a 0 by 0 content box but is
+     * on screen, and with `box: "border-box"` it has a real width.
+     */
+    function isNotRendered(entry: ResizeObserverEntry): boolean {
+        if (entry.contentRect.width > 0 || entry.contentRect.height > 0) return false;
+        const sizes = entry.borderBoxSize as unknown;
+        const borderBox: ResizeObserverSize | undefined = Array.isArray(sizes)
+            ? sizes[0]
+            : sizes !== null && sizes !== undefined && typeof sizes === "object"
+              ? (sizes as ResizeObserverSize)
+              : undefined;
+        if (borderBox !== undefined) {
+            return borderBox.inlineSize === 0 && borderBox.blockSize === 0;
+        }
+        const rect = (entry.target as HTMLElement).getBoundingClientRect();
+        return rect.width === 0 && rect.height === 0;
     }
 
     // `stop()` is final: it also tears down the watcher that re-observes when
@@ -281,9 +302,7 @@ export function useContainerWidth(
                 // the observer coalesces to one delivery per frame.
                 const entry = entries[entries.length - 1];
                 if (entry === undefined) return;
-                const rendered =
-                    entry.contentRect.width > 0 || entry.contentRect.height > 0;
-                schedule(measure(entry), rendered);
+                schedule(measure(entry), !isNotRendered(entry));
             });
         }
 

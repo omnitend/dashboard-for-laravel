@@ -32,11 +32,13 @@ const editFields = [
   { key: 'slug', type: 'text', label: 'Slug' },
 ];
 
-// Real transitions where a test needs the modal's `.show` (opacity) state or
-// its focus handling; the default render stubs them.
+// Real transitions for EVERY test here. vitest-browser-vue stubs Transition
+// by default, and then BModal never fires `shown`, so its focus trap is never
+// active: round 3's focus restore passed stubbed and failed in a real modal,
+// where the trap reacted to the moved button by focusing the dialog.
 const REAL_TRANSITIONS = { global: { stubs: { transition: false, 'transition-group': false } } };
 
-const renderTable = (extraProps: Record<string, unknown> = {}, renderOptions: Record<string, unknown> = {}) =>
+const renderTable = (extraProps: Record<string, unknown> = {}, renderOptions: Record<string, unknown> = REAL_TRANSITIONS) =>
   render({
     render: () =>
       h(BApp, {}, () =>
@@ -83,6 +85,9 @@ const footerContentBox = () => {
 
 /** Waits until the modal's footer buttons have a stable layout (show transition). */
 async function settle() {
+  for (let attempt = 0; attempt < 60 && document.querySelector('.modal.show') === null; attempt++) {
+    await wait(50);
+  }
   let previous = '';
   for (let attempt = 0; attempt < 60; attempt++) {
     await wait(50);
@@ -96,7 +101,7 @@ async function settle() {
   }
 }
 
-async function openEdit(extraProps: Record<string, unknown> = {}, renderOptions: Record<string, unknown> = {}) {
+async function openEdit(extraProps: Record<string, unknown> = {}, renderOptions: Record<string, unknown> = REAL_TRANSITIONS) {
   const screen = renderTable(extraProps, renderOptions);
   await flush();
   (screen.container.querySelector('tbody tr') as HTMLElement).click();
@@ -104,7 +109,7 @@ async function openEdit(extraProps: Record<string, unknown> = {}, renderOptions:
   return screen;
 }
 
-async function openCreate(extraProps: Record<string, unknown> = {}, renderOptions: Record<string, unknown> = {}) {
+async function openCreate(extraProps: Record<string, unknown> = {}, renderOptions: Record<string, unknown> = REAL_TRANSITIONS) {
   const screen = renderTable(extraProps, renderOptions);
   await flush();
   const newButton = Array.from(screen.container.querySelectorAll('button')).find(
@@ -299,25 +304,89 @@ describe('DXTableEditorModal footer: Tab order follows the layout (#244)', () =>
     expect(await tabOrderFromForm(3)).toEqual(['Delete Category', 'Cancel', 'Save Category']);
   });
 
-  it('keeps focus on the focused button when the layout flips, both ways', async () => {
+  /**
+   * Proves BModal's focus trap is active in this test: Tab from the last
+   * focusable element in the modal wraps to the first one inside it rather
+   * than leaving the dialog.
+   */
+  async function expectFocusTrapActive() {
+    const modal = document.querySelector<HTMLElement>('.modal')!;
+    const focusables = Array.from(modal.querySelectorAll<HTMLElement>('button, input')).filter(
+      (element) => !element.hasAttribute('disabled') && element.getClientRects().length > 0,
+    );
+    const last = focusables[focusables.length - 1];
+    last.focus();
+    await userEvent.tab();
+    expect(modal.contains(document.activeElement), 'Tab stays inside the modal').toBe(true);
+    expect(document.activeElement, 'Tab wrapped').not.toBe(last);
+  }
+
+  /** Every footer button inside the footer's box (nothing overflows the modal). */
+  function expectButtonsInsideFooter() {
+    const footer = footerElement().getBoundingClientRect();
+    for (const button of document.querySelectorAll<HTMLElement>('.modal .modal-footer .btn')) {
+      const rect = button.getBoundingClientRect();
+      expect(rect.left, button.textContent?.trim()).toBeGreaterThanOrEqual(footer.left - 0.5);
+      expect(rect.right, button.textContent?.trim()).toBeLessThanOrEqual(footer.right + 0.5);
+    }
+  }
+
+  it('holds the layout while a footer button has focus, wide to stacked, then applies it', async () => {
     await page.viewport(DESKTOP.width, DESKTOP.height);
     await openEdit({ editModalSize: 'md' });
+    await expectFocusTrapActive();
     expect(isStacked()).toBe(false);
     modalButton('Save Category').focus();
     expect(activeLabel()).toBe('Save Category');
 
     await page.viewport(PHONE.width, PHONE.height);
     await settle();
+    await wait(100);
+    // Focus stays on Save: nothing under it moved.
+    expect(activeLabel()).toBe('Save Category');
+    expect(isStacked(), 'held while Save has focus').toBe(false);
+    expect(footerButtonLabels()).toEqual(['Delete Category', 'Cancel', 'Save Category']);
+    // The held one-row layout at phone width still fits the footer.
+    expectButtonsInsideFooter();
+
+    // Focus leaves the footer: the stacked layout and its Tab order apply.
+    nameInput().focus();
+    await settle();
     expect(isStacked()).toBe(true);
     expect(footerButtonLabels()).toEqual(['Save Category', 'Cancel', 'Delete Category']);
-    expect(activeLabel()).toBe('Save Category');
+    expect(await tabOrderFromForm(3)).toEqual(['Save Category', 'Cancel', 'Delete Category']);
+  });
 
+  it('holds the layout while a footer button has focus, stacked to wide, then applies it', async () => {
+    await page.viewport(PHONE.width, PHONE.height);
+    await openEdit({ editModalSize: 'md' });
+    await expectFocusTrapActive();
+    expect(isStacked()).toBe(true);
     modalButton('Cancel').focus();
+
     await page.viewport(DESKTOP.width, DESKTOP.height);
+    await settle();
+    await wait(100);
+    expect(activeLabel()).toBe('Cancel');
+    expect(isStacked(), 'held while Cancel has focus').toBe(true);
+    expect(footerButtonLabels()).toEqual(['Save Category', 'Cancel', 'Delete Category']);
+
+    nameInput().focus();
     await settle();
     expect(isStacked()).toBe(false);
     expect(footerButtonLabels()).toEqual(['Delete Category', 'Cancel', 'Save Category']);
-    expect(activeLabel()).toBe('Cancel');
+    expect(await tabOrderFromForm(3)).toEqual(['Delete Category', 'Cancel', 'Save Category']);
+  });
+
+  it('does not hold the layout while focus is in the form', async () => {
+    await page.viewport(DESKTOP.width, DESKTOP.height);
+    await openEdit({ editModalSize: 'md' });
+    nameInput().focus();
+    await page.viewport(PHONE.width, PHONE.height);
+    await settle();
+    expect(document.activeElement).toBe(nameInput());
+    expect(isStacked()).toBe(true);
+    expect(footerButtonLabels()).toEqual(['Save Category', 'Cancel', 'Delete Category']);
   });
 
   /*
@@ -331,6 +400,9 @@ describe('DXTableEditorModal footer: Tab order follows the layout (#244)', () =>
   for (const [label, viewport, size, expectStacked] of [
     ['phone', PHONE, 'lg', true],
     ['desktop', DESKTOP, 'md', false],
+    // A full-screen footer of 440px, inside the 432-456px hysteresis band:
+    // the case where a closed modal's 0px used to latch the band (round 3).
+    ['band width', { width: 472, height: 844 }, 'lg', false],
   ] as const) {
     it(`paints the right layout from the first visible frame (${label})`, async () => {
       await page.viewport(viewport.width, viewport.height);
@@ -446,26 +518,6 @@ describe('DXTableEditorModal footer: review fixes (#244)', () => {
     });
   }
 
-  it('does not take focus back when a handler moved it elsewhere during a flip', async () => {
-    await page.viewport(DESKTOP.width, DESKTOP.height);
-    await openEdit({ editModalSize: 'md' });
-    const commit = modalButton('Save Category');
-    const input = nameInput();
-    // A consumer's focusout handler that sends focus to the form: when the
-    // reorder moves (and so blurs) the focused button, focus goes to the
-    // input on purpose, and must stay there.
-    const moveFocus = () => input.focus();
-    commit.addEventListener('focusout', moveFocus);
-    commit.focus();
-    expect(activeLabel()).toBe('Save Category');
-
-    await page.viewport(PHONE.width, PHONE.height);
-    await settle();
-    commit.removeEventListener('focusout', moveFocus);
-    expect(isStacked()).toBe(true);
-    expect(document.activeElement).toBe(input);
-  });
-
   it('keeps a gap between Delete and Cancel when the labels are long', async () => {
     await page.viewport(DESKTOP.width, DESKTOP.height);
     await openEdit({
@@ -480,6 +532,75 @@ describe('DXTableEditorModal footer: review fixes (#244)', () => {
     // One row (the long labels wrap inside their buttons).
     expect(remove.top).toBeCloseTo(cancel.top, 0);
     expect(cancel.left - remove.right).toBeGreaterThanOrEqual(8 - 0.5); // 0.5rem
+    // Control: Cancel to Save was always 0.5rem (the end group's own gap).
     expect(commit.left - cancel.right).toBeGreaterThanOrEqual(8 - 0.5);
+  });
+});
+
+describe('DXTableEditorModal footer: long labels (#244)', () => {
+  afterEach(async () => {
+    vi.restoreAllMocks();
+    await closeModals();
+  });
+
+  it('gives all three buttons the row height when a long item name wraps', async () => {
+    await page.viewport(DESKTOP.width, DESKTOP.height);
+    await openEdit({ editModalSize: 'md', itemName: 'wholesale supplier price list' });
+    expect(isStacked()).toBe(false);
+    const remove = modalButton('Delete Wholesale Supplier Price List').getBoundingClientRect();
+    const cancel = modalButton('Cancel').getBoundingClientRect();
+    const commit = modalButton('Save Wholesale Supplier Price List').getBoundingClientRect();
+    // Positive control: the labels really wrapped (a one-line button is 46px).
+    expect(commit.height).toBeGreaterThan(60);
+    expect(remove.height).toBeCloseTo(commit.height, 0);
+    expect(cancel.height).toBeCloseTo(commit.height, 0);
+  });
+});
+
+describe('DXTableEditorModal footer: held focus and closing (#244)', () => {
+  afterEach(async () => {
+    vi.restoreAllMocks();
+    await closeModals();
+  });
+
+  it('closing while the layout is held reopens with the right layout from the first visible frame', async () => {
+    await page.viewport(DESKTOP.width, DESKTOP.height);
+    const screen = renderTable({ editModalSize: 'md' });
+    await flush();
+    (screen.container.querySelector('tbody tr') as HTMLElement).click();
+    await settle();
+    modalButton('Save Category').focus();
+    await page.viewport(PHONE.width, PHONE.height);
+    await settle();
+    expect(isStacked(), 'held').toBe(false);
+
+    // Escape closes the modal with Save still focused.
+    await userEvent.keyboard('{Escape}');
+    await wait(600);
+    expect(document.querySelector('.modal.show'), 'closed').toBeNull();
+
+    const samples: Array<{ visible: boolean; stacked: boolean | null }> = [];
+    let sampling = true;
+    const sample = () => {
+      const modal = document.querySelector<HTMLElement>('.modal');
+      const style = modal ? getComputedStyle(modal) : null;
+      const visible = style !== null && style.display !== 'none' && parseFloat(style.opacity) > 0;
+      const buttons = Array.from(document.querySelectorAll<HTMLElement>('.modal .modal-footer .btn'));
+      const commit = buttons.find((button) => button.textContent?.trim() === 'Save Category');
+      const cancel = buttons.find((button) => button.textContent?.trim() === 'Cancel');
+      samples.push({
+        visible,
+        stacked: commit && cancel ? cancel.getBoundingClientRect().top >= commit.getBoundingClientRect().bottom : null,
+      });
+      if (sampling) requestAnimationFrame(sample);
+    };
+    requestAnimationFrame(sample);
+    (screen.container.querySelector('tbody tr') as HTMLElement).click();
+    await wait(1000);
+    sampling = false;
+    const visibleSamples = samples.filter((entry) => entry.visible);
+    expect(visibleSamples.length).toBeGreaterThan(3);
+    for (const entry of visibleSamples) expect(entry.stacked).toBe(true);
+    expect(footerButtonLabels()).toEqual(['Save Category', 'Cancel', 'Delete Category']);
   });
 });

@@ -1,7 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import { page } from 'vitest/browser';
 import { render } from 'vitest-browser-vue';
-import { h, ref } from 'vue';
+import { defineComponent, h, ref } from 'vue';
+import { useContainerWidth } from '../../resources/js/composables/useContainerWidth';
 import { BApp } from 'bootstrap-vue-next';
 import DXForm from '../../resources/js/components/extended/DXForm.vue';
 import DXStackingTable from '../../resources/js/components/extended/DXStackingTable.vue';
@@ -116,5 +117,48 @@ describe('useContainerWidth: a hidden container is unmeasured', () => {
     width.value = 590;
     await frames();
     expect(isStacked(), 'grown back to 590px, inside the band').toBe(true);
+  });
+});
+
+describe('useContainerWidth: "hidden" is judged on the box being observed', () => {
+  /*
+   * A rendered element with padding but no content has a 0 by 0 content box
+   * and a non-zero border box. Observed with `box: 'border-box'` it is
+   * visible and 20px wide, not hidden.
+   */
+  const Probe = defineComponent({
+    props: { box: { type: String, required: true } },
+    setup(props) {
+      const { containerRef, width, hasMeasured } = useContainerWidth({
+        box: props.box as 'content-box' | 'border-box',
+        threshold: 10,
+      });
+      return () =>
+        h('div', {}, [
+          h('div', { ref: containerRef, class: 'probe', style: 'width: 0; height: 0; padding: 10px; box-sizing: content-box' }),
+          h('output', { 'data-width': width.value, 'data-measured': String(hasMeasured.value) }),
+        ]);
+    },
+  });
+
+  it('measures an empty padded element observed by its border box', async () => {
+    const screen = render(Probe, { props: { box: 'border-box' } });
+    await frames();
+    const probe = screen.container.querySelector<HTMLElement>('.probe')!;
+    expect(probe.getBoundingClientRect().width, 'rendered, 20px border box').toBe(20);
+    const output = screen.container.querySelector('output')!;
+    expect(output.dataset.measured).toBe('true');
+    expect(output.dataset.width).toBe('20');
+  });
+
+  it('still treats a display:none element as unmeasured with either box', async () => {
+    for (const box of ['border-box', 'content-box']) {
+      const screen = render({
+        render: () => h('div', { style: 'display: none' }, [h(Probe, { box })]),
+      });
+      await frames();
+      expect(screen.container.querySelector('output')!.dataset.measured, box).toBe('false');
+      screen.unmount();
+    }
   });
 });

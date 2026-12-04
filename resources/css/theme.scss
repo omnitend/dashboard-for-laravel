@@ -2225,6 +2225,14 @@ fieldset:disabled .btn {
   margin-inline-start: auto;
 }
 
+// A flex box like the end group, so Delete stretches to the row's height as
+// Cancel and the commit button do: with a long item name a wrapped label
+// made Delete shorter (70px) than its neighbours (118px). Labels on one
+// line are unaffected (every button is already the same height).
+.dx-edit-footer__start {
+  display: flex;
+}
+
 .dx-edit-footer--stacked {
   flex-direction: column;
 

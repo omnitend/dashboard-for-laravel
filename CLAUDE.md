@@ -940,18 +940,26 @@ owner: `useContainerWidth` on `.dx-edit-footer-container` (stacked until
 measured, 24px band) sets `.dx-edit-footer--stacked` AND the DOM order
 (stacked: commit, Cancel, Delete; wide: Delete, Cancel, commit), so Tab
 order matches the screen. Not a `@container` query: CSS cannot change DOM
-order, and two owners could disagree. Keyed `v-for`, so Vue moves the
-buttons; moving a focused element blurs it, so a pre/post watcher pair
-restores focus across a flip, but only when focus fell to the document
-(a handler that moved it on purpose wins). Styles global (BModal
-teleports). BModal keeps the footer mounted while closed, which is why
-`useContainerWidth` treats a 0 by 0 entry (not rendered) as UNMEASURED:
+order, and two owners could disagree. The width is the DESIRED layout;
+the applied one (class and order together) follows it at once EXCEPT
+while focus is inside the footer, where it is held until focus leaves
+(`focusout`, checked a task later so a window blur keeps it held) or the
+modal closes/reopens. Reason: a reorder moves the focused button, which
+blurs it, and restoring focus afterwards fails in a real modal because
+bvn's focus-trap sees the moved node as removed and focuses `.modal`
+after Vue's patch (rounds 2-3 restored focus and passed only because the
+tests stubbed Transition, so `shown` never fired and the trap was off;
+every footer test now uses real transitions and proves the trap first).
+Styles global (BModal teleports). BModal keeps the footer mounted while closed, which is why
+`useContainerWidth` treats an entry whose content AND border boxes are 0 by
+0 (not rendered) as UNMEASURED:
 it publishes nothing and the next real width is judged without the
 hysteresis band, or a band-width footer was wide on the first open and
 stacked on the next (DXForm `auto` and DXStackingTable had the same latch
 through a hidden pane). Pinned by `DXTableEditorModal-Footer.test.ts`
-(real Tab presses, per-frame no-flash checks on the first and second open,
-focus across a resize) and `container-width-hidden.test.ts`.
+(real Tab presses, per-frame no-flash checks on the first and second open
+including a band width, the held layout both ways) and
+`container-width-hidden.test.ts`.
 
 ## Composables
 
