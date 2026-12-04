@@ -9,14 +9,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- DXTable's edit/create modal stacks its footer buttons full width when the
-  footer is narrow (a phone, or `edit-modal-size="sm"`): Save/Create first,
-  then Cancel, then Delete, and the keyboard's Tab order follows the same
-  order. It follows the footer's width, not the screen's; md and wider
-  modals keep the one-row footer as before (Tab: Delete, Cancel, Save).
-  The footer has stable classes for styling: `dx-edit-footer` (plus
-  `dx-edit-footer--stacked` when stacked), `dx-edit-footer__start`,
-  `dx-edit-footer__end` and `dx-edit-footer__commit` (#244).
 - DXSwitch `plain` (and the `switchPlain` option on a `switch` field):
   the switch without its filled box, just the label and the toggle in its
   `onVariant` colours, still as tall as an input. The box stays the
@@ -24,12 +16,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - DButton `underline`: with `variant="link"`, the button reads as a real
   link (the theme's link colour, underlined) instead of the quiet ghost
   button. Ignored on other variants (#244).
-
-### Fixed
-
-- DButton applied each consumer attribute twice (an array or object
-  `class` rendered every class name twice). Attributes now reach the
-  button once (#244).
 
 ### Changed
 
@@ -61,6 +47,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   text; the `#append` slot follows the amount after a space (#260).
 - An empty plaintext value with `append`/`prepend` keeps the height of a
   line of text instead of collapsing to its padding (#260).
+- **DXTable's edit/create modal footer stacks when it is narrow** (a
+  phone, or `edit-modal-size="sm"`): each button full width on its own
+  line, Save/Create first, then Cancel, then Delete, and in that order in
+  the DOM, so Tab follows it too. It follows the footer's width, not the
+  screen's; md and wider modals keep the one-row footer (Delete, Cancel,
+  Save), now with a 0.5rem gap between Delete and Cancel. **Markup:** the
+  row is wrapped in a new `.dx-edit-footer-container` and no longer
+  carries `w-100`; there is no empty start `<div>` in create mode or
+  without a `deleteUrl`, so a child or `:first-child` selector written
+  against the old footer no longer matches. Stable classes for styling:
+  `dx-edit-footer` (plus `dx-edit-footer--stacked`),
+  `dx-edit-footer__start`, `dx-edit-footer__end` and
+  `dx-edit-footer__commit` (#244).
 
 ### Fixed
 
@@ -72,6 +71,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   margin. It now has the label's spacing, so such rows sit 3px higher. This
   applies to any vertical `DFormGroup` without a single input. Horizontal
   rows do not move (#260).
+- DButton applied each consumer attribute twice (an array or object
+  `class` rendered every class name twice). Attributes now reach the
+  button once (#244).
+- A DXForm with `layout: "auto"` or a DXStackingTable that was hidden
+  (`v-show`, an inactive tab, a closed modal) and shown again at a width
+  just above its threshold (within 24px) came back on the narrow layout,
+  where a first render at that width is wide. A hidden container is no
+  longer counted as 0px wide (#244).
 
 ## [0.50.1] - 2026-12-04
 

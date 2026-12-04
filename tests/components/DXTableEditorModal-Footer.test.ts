@@ -7,10 +7,11 @@ import DXTable from '../../resources/js/components/extended/DXTable.vue';
 
 /*
  * #244 / #257: the edit/create modal's footer actions stack full width when
- * the FOOTER is narrow (a container query, so a narrow modal on a wide screen
- * stacks too): the commit button first, then Cancel, then Delete. Above the
- * threshold the row is as it always was: Delete on the left, Cancel and the
- * commit button on the right, each at its content width.
+ * the FOOTER is narrow (measured with useContainerWidth, so a narrow modal on
+ * a wide screen stacks too): the commit button first, then Cancel, then
+ * Delete, in the DOM as on screen. Above the threshold the row is as it
+ * always was: Delete on the left, Cancel and the commit button on the right,
+ * each at its content width.
  *
  * Everything is measured from rendered rects of the real DXTable modal.
  */
@@ -336,7 +337,8 @@ describe('DXTableEditorModal footer: Tab order follows the layout (#244)', () =>
       const screen = renderTable({ editModalSize: size }, REAL_TRANSITIONS);
       await flush();
 
-      const samples: Array<{ visible: boolean; opacity: number; stackedByRects: boolean | null }> = [];
+      type Sample = { visible: boolean; opacity: number; stackedByRects: boolean | null };
+      let samples: Sample[] = [];
       let sampling = true;
       const sample = () => {
         const modal = document.querySelector<HTMLElement>('.modal');
@@ -353,17 +355,28 @@ describe('DXTableEditorModal footer: Tab order follows the layout (#244)', () =>
         samples.push({ visible, opacity, stackedByRects });
         if (sampling) requestAnimationFrame(sample);
       };
-      requestAnimationFrame(sample);
-      (screen.container.querySelector('tbody tr') as HTMLElement).click();
-      await wait(1000);
-      sampling = false;
+      // The first open, then (after closing with Cancel) the second: BModal
+      // keeps the footer mounted while hidden, so the second open starts
+      // from whatever the hidden footer left behind.
+      for (const open of ['first', 'second']) {
+        samples = [];
+        sampling = true;
+        requestAnimationFrame(sample);
+        (screen.container.querySelector('tbody tr') as HTMLElement).click();
+        await wait(1000);
+        sampling = false;
 
-      const visibleSamples = samples.filter((entry) => entry.visible);
-      // Positive control: the modal did become visible, and while fading in
-      // (opacity under 1) too, so the early frames were sampled.
-      expect(visibleSamples.length).toBeGreaterThan(3);
-      expect(visibleSamples.some((entry) => entry.opacity < 1)).toBe(true);
-      for (const entry of visibleSamples) expect(entry.stackedByRects).toBe(expectStacked);
+        const visibleSamples = samples.filter((entry) => entry.visible);
+        // Positive control: the modal did become visible, and while fading in
+        // (opacity under 1) too, so the early frames were sampled.
+        expect(visibleSamples.length, `${open} open`).toBeGreaterThan(3);
+        expect(visibleSamples.some((entry) => entry.opacity < 1), `${open} open`).toBe(true);
+        for (const entry of visibleSamples) expect(entry.stackedByRects, `${open} open`).toBe(expectStacked);
+
+        modalButton('Cancel').click();
+        await wait(600);
+        expect(document.querySelector('.modal.show'), 'closed between opens').toBeNull();
+      }
     });
   }
 
@@ -396,5 +409,77 @@ describe('DXTableEditorModal footer: Tab order follows the layout (#244)', () =>
     const content = footerContentBox();
     expect(commit.getBoundingClientRect().left).toBeCloseTo(content.left + 4, 0);
     expect(commit.getBoundingClientRect().right).toBeCloseTo(content.right - 4, 0);
+  });
+});
+
+describe('DXTableEditorModal footer: review fixes (#244)', () => {
+  afterEach(async () => {
+    vi.restoreAllMocks();
+    await closeModals();
+  });
+
+  /*
+   * BModal keeps the footer mounted while it is hidden. Closing used to
+   * report a 0px width that counted as a measurement, so the next open was
+   * judged with the hysteresis band: a footer between 432 and 456px was
+   * one row on the first open and stacked on the second.
+   */
+  for (const viewportWidth of [470, 486]) {
+    it(`lays a ${viewportWidth - 32}px footer out the same on every open`, async () => {
+      await page.viewport(viewportWidth, 844);
+      const screen = renderTable({}, REAL_TRANSITIONS);
+      await flush();
+      for (const open of ['first', 'second', 'third']) {
+        (screen.container.querySelector('tbody tr') as HTMLElement).click();
+        await settle();
+        await wait(400);
+        const container = document.querySelector<HTMLElement>('.modal .dx-edit-footer-container')!;
+        const width = container.getBoundingClientRect().width;
+        expect(width, `${open} open: footer width in the band`).toBeGreaterThanOrEqual(432);
+        expect(width, `${open} open: footer width in the band`).toBeLessThan(456);
+        expect(isStacked(), `${open} open`).toBe(false);
+        expect(footerButtonLabels(), `${open} open`).toEqual(['Delete Category', 'Cancel', 'Save Category']);
+        modalButton('Cancel').click();
+        await wait(600);
+        expect(document.querySelector('.modal.show'), 'closed between opens').toBeNull();
+      }
+    });
+  }
+
+  it('does not take focus back when a handler moved it elsewhere during a flip', async () => {
+    await page.viewport(DESKTOP.width, DESKTOP.height);
+    await openEdit({ editModalSize: 'md' });
+    const commit = modalButton('Save Category');
+    const input = nameInput();
+    // A consumer's focusout handler that sends focus to the form: when the
+    // reorder moves (and so blurs) the focused button, focus goes to the
+    // input on purpose, and must stay there.
+    const moveFocus = () => input.focus();
+    commit.addEventListener('focusout', moveFocus);
+    commit.focus();
+    expect(activeLabel()).toBe('Save Category');
+
+    await page.viewport(PHONE.width, PHONE.height);
+    await settle();
+    commit.removeEventListener('focusout', moveFocus);
+    expect(isStacked()).toBe(true);
+    expect(document.activeElement).toBe(input);
+  });
+
+  it('keeps a gap between Delete and Cancel when the labels are long', async () => {
+    await page.viewport(DESKTOP.width, DESKTOP.height);
+    await openEdit({
+      editModalSize: 'md',
+      deleteText: 'Delete this category and every product in it',
+      saveText: 'Save the category and publish',
+    });
+    expect(isStacked()).toBe(false);
+    const remove = modalButton('Delete this category and every product in it').getBoundingClientRect();
+    const cancel = modalButton('Cancel').getBoundingClientRect();
+    const commit = modalButton('Save the category and publish').getBoundingClientRect();
+    // One row (the long labels wrap inside their buttons).
+    expect(remove.top).toBeCloseTo(cancel.top, 0);
+    expect(cancel.left - remove.right).toBeGreaterThanOrEqual(8 - 0.5); // 0.5rem
+    expect(commit.left - cancel.right).toBeGreaterThanOrEqual(8 - 0.5);
   });
 });

@@ -2212,6 +2212,13 @@ fieldset:disabled .btn {
 // buttons in that order in the DOM, so these rules only lay them out. Global
 // (not scoped in the component) because BModal teleports the footer.
 
+// A gap between the Delete group and the Cancel/commit group, so long labels
+// cannot bring Delete up against Cancel; the same 0.5rem as between Cancel
+// and the commit button, and between the stacked buttons.
+.dx-edit-footer {
+  gap: 0.5rem;
+}
+
 // Without a Delete button there is no start group: the auto margin keeps the
 // end group on the right, as the empty group used to.
 .dx-edit-footer__end {
@@ -2220,7 +2227,6 @@ fieldset:disabled .btn {
 
 .dx-edit-footer--stacked {
   flex-direction: column;
-  gap: 0.5rem;
 
   .dx-edit-footer__end {
     flex-direction: column;

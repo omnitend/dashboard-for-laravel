@@ -7,28 +7,26 @@ import DButton from '../../resources/js/components/base/DButton.vue';
 /*
  * DButton binds `$attrs` onto BButton itself, after its own classes. Until
  * #244's tidy it ALSO let Vue fall them through onto the same root (no
- * `inheritAttrs: false`), so every attribute was applied twice: array and
- * object classes rendered each token twice ("a b a b"). Each consumer
- * attribute must reach the <button> exactly once, and a click listener must
- * fire exactly once.
+ * `inheritAttrs: false`), so a consumer's class names were rendered twice
+ * ("a b a b"). Other attributes and listeners came through the double
+ * binding intact (Vue merges a repeated attribute and de-duplicates the same
+ * listener), so the repeated class is what this pins.
  */
 
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 async function mountButton(props: Record<string, unknown>) {
-  let clicks = 0;
   const screen = render({
-    render: () =>
-      h(BApp, {}, () => h(DButton, { ...props, onClick: () => { clicks += 1; } }, () => 'Save')),
+    render: () => h(BApp, {}, () => h(DButton, props, () => 'Save')),
   });
   await flush();
   const button = screen.container.querySelector('.btn') as HTMLElement;
-  return { button, clicks: () => clicks };
+  return { button };
 }
 
 const classTokens = (element: Element) => element.getAttribute('class')!.split(/\s+/).filter(Boolean);
 
-describe('DButton forwards consumer attributes once', () => {
+describe('DButton renders a consumer class once', () => {
   it('merges string, array and object classes with its own, each token once', async () => {
     for (const consumerClass of ['my-class extra', ['my-class', 'extra'], { 'my-class': true, extra: true }]) {
       const { button } = await mountButton({ variant: 'primary', icon: 'save', class: consumerClass });
@@ -36,31 +34,5 @@ describe('DButton forwards consumer attributes once', () => {
       expect(tokens).toEqual(expect.arrayContaining(['btn', 'btn-primary', 'd-inline-flex', 'my-class', 'extra']));
       expect(tokens.length, `class="${button.getAttribute('class')}"`).toBe(new Set(tokens).size);
     }
-  });
-
-  it('forwards style, id, data-* and aria-* to the button', async () => {
-    const { button } = await mountButton({
-      style: 'margin-top: 3px',
-      id: 'save-button',
-      'data-testid': 'save',
-      'aria-label': 'Save the order',
-      type: 'submit',
-    });
-    expect(button.tagName).toBe('BUTTON');
-    expect(button.getAttribute('style')).toBe('margin-top: 3px;');
-    expect(button.id).toBe('save-button');
-    expect(button.dataset.testid).toBe('save');
-    expect(button.getAttribute('aria-label')).toBe('Save the order');
-    expect(button.getAttribute('type')).toBe('submit');
-  });
-
-  it('fires a click listener exactly once per click', async () => {
-    const { button, clicks } = await mountButton({ variant: 'primary' });
-    button.click();
-    await flush();
-    expect(clicks()).toBe(1);
-    button.click();
-    await flush();
-    expect(clicks()).toBe(2);
   });
 });

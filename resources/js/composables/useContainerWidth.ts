@@ -96,7 +96,11 @@ export interface UseContainerWidthOptions {
 export interface UseContainerWidthReturn {
     /** Bind to the element you want measured (`<div ref="containerRef">`). */
     containerRef: Ref<HTMLElement | null>;
-    /** The observed width in px. `initialWidth` until first measured. */
+    /**
+     * The observed width in px. `initialWidth` until first measured. While the
+     * element is not rendered (`display: none`, so it reports 0 by 0) this
+     * keeps the last real width: a hidden element is unmeasured, not 0px wide.
+     */
     width: Readonly<Ref<number>>;
     /** False until a real measurement has landed (always false without a `ResizeObserver`). */
     hasMeasured: Readonly<Ref<boolean>>;
@@ -161,15 +165,47 @@ export function useContainerWidth(
     let observedElement: HTMLElement | null = null;
     let debounceTimer: ReturnType<typeof setTimeout> | null = null;
 
+    // Set while the element is not rendered (see `schedule`): the next real
+    // width is then judged afresh by `isBelow`, without the hysteresis band.
+    let judgeNextWidthAfresh = false;
+    // Re-evaluates `isBelow`; assigned once `isBelow` exists (below).
+    let evaluateIsBelow: () => void = () => {};
+
     function publish(nextWidth: number): void {
         // Sub-pixel churn (a 0.3px reflow) must not wake every dependent
         // computed, so publish at whole-pixel resolution and skip no-ops.
         const rounded = Math.round(nextWidth);
         if (!hasMeasured.value) hasMeasured.value = true;
-        if (rounded !== width.value) width.value = rounded;
+        if (rounded !== width.value) {
+            width.value = rounded;
+        } else if (judgeNextWidthAfresh) {
+            // Back at the width it had before it was hidden: no change for
+            // the watcher to see, so judge it here.
+            evaluateIsBelow();
+        }
+        // Judged (by the watcher, or just above): the band applies again
+        // from here. Not cleared by a threshold change while hidden.
+        judgeNextWidthAfresh = false;
     }
 
-    function schedule(nextWidth: number): void {
+    /**
+     * A hidden element (`display: none`: a `v-show`, an inactive tab pane, a
+     * closed modal that stays mounted) reports a 0 by 0 box. That is not a
+     * measurement: counting it latched `isBelow` "from a measurement", so
+     * when the element came back at a width inside the hysteresis band it
+     * kept the narrow layout, where a first render at the same width is
+     * wide. So a 0 by 0 entry publishes nothing and marks the next real
+     * width to be judged against the plain threshold.
+     */
+    function schedule(nextWidth: number, rendered: boolean): void {
+        if (!rendered) {
+            if (debounceTimer !== null) {
+                clearTimeout(debounceTimer);
+                debounceTimer = null;
+            }
+            judgeNextWidthAfresh = true;
+            return;
+        }
         if (debounce <= 0) {
             publish(nextWidth);
             return;
@@ -245,7 +281,9 @@ export function useContainerWidth(
                 // the observer coalesces to one delivery per frame.
                 const entry = entries[entries.length - 1];
                 if (entry === undefined) return;
-                schedule(measure(entry));
+                const rendered =
+                    entry.contentRect.width > 0 || entry.contentRect.height > 0;
+                schedule(measure(entry), rendered);
             });
         }
 
@@ -280,22 +318,28 @@ export function useContainerWidth(
     const isBelow = ref<boolean>(
         initialThreshold === undefined ? false : startWidth < initialThreshold,
     );
+    //
+    // Likewise after the element has been hidden (`judgeNextWidthAfresh`,
+    // see `schedule`): the band is for a width that moved while the layout
+    // was on screen, not for one that came back from not being rendered.
     let isBelowCameFromMeasurement = false;
-    watch(
-        [width, () => resolveThreshold()],
-        ([currentWidth, currentThreshold]) => {
-            if (currentThreshold === undefined) {
-                isBelow.value = false;
-                return;
-            }
-            isBelow.value =
-                isBelow.value && isBelowCameFromMeasurement
-                    ? currentWidth < currentThreshold + hysteresis
-                    : currentWidth < currentThreshold;
-            if (hasMeasured.value) isBelowCameFromMeasurement = true;
-        },
-        { flush: "sync" },
-    );
+    evaluateIsBelow = () => {
+        const currentThreshold = resolveThreshold();
+        if (currentThreshold === undefined) {
+            isBelow.value = false;
+            return;
+        }
+        const currentWidth = width.value;
+        const holdBand =
+            isBelow.value && isBelowCameFromMeasurement && !judgeNextWidthAfresh;
+        isBelow.value = holdBand
+            ? currentWidth < currentThreshold + hysteresis
+            : currentWidth < currentThreshold;
+        if (hasMeasured.value) isBelowCameFromMeasurement = true;
+    };
+    watch([width, () => resolveThreshold()], () => evaluateIsBelow(), {
+        flush: "sync",
+    });
 
     function isNarrowerThan(px: number): boolean {
         return width.value < px;

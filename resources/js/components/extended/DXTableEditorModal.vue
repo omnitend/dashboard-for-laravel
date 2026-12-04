@@ -363,7 +363,9 @@ const endActionOrder = computed<Array<"cancel" | "commit">>(() =>
 
 // Moving a focused button (the reorder above) blurs it in the browser, so a
 // layout flip while one has focus (a phone rotated, a window resized) would
-// drop focus to the body. Note it before the patch, restore it after.
+// drop focus to the body. Note it before the patch, restore it after, but
+// only if focus really fell back to the document: a handler that moved it
+// on purpose during the flip (a focusout sending it to the form) wins.
 let footerFocusBeforeFlip: HTMLElement | null = null;
 watch(
     footerStacked,
@@ -381,7 +383,13 @@ watch(
     () => {
         const element = footerFocusBeforeFlip;
         footerFocusBeforeFlip = null;
-        if (element !== null && element.isConnected && document.activeElement !== element) {
+        const active = document.activeElement;
+        const focusFellToDocument = active === null || active === document.body;
+        if (
+            element !== null &&
+            focusFellToDocument &&
+            footerContainer.value?.contains(element) === true
+        ) {
             element.focus({ preventScroll: true });
         }
     },

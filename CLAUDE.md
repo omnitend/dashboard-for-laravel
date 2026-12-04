@@ -381,19 +381,6 @@ because its layout CSS hides `.dashboard-sidebar` unless `<html>` has
 `sidebar-visible`, which its pre-paint script adds only for a stored
 `'false'`. Pinned by `tests/components/DXDashboard.default-open.test.ts`.
 
-**Edit modal footer (#244):** DXTableEditorModal's buttons stack below a
-FOOTER width of 432px (27rem; `EDIT_FOOTER_STACK_BELOW_PX`, between a 430px
-phone's full-screen footer, 398px, and a 500px md modal's, 466px). ONE
-owner: `useContainerWidth` on `.dx-edit-footer-container` (stacked until
-measured, 24px band) sets `.dx-edit-footer--stacked` AND the DOM order
-(stacked: commit, Cancel, Delete; wide: Delete, Cancel, commit), so Tab
-order matches the screen. Not a `@container` query: CSS cannot change DOM
-order, and two owners could disagree. Keyed `v-for`, so Vue moves the
-buttons; moving a focused element blurs it, so a pre/post watcher pair
-restores focus across a flip. Styles global (BModal teleports). Pinned by
-`DXTableEditorModal-Footer.test.ts` (real Tab presses, a per-frame no-flash
-check, focus across a resize).
-
 DModal is likewise full screen below `sm` by default (`fullscreen="sm"`),
 except `size="sm"`; an explicit `fullscreen` wins because `$attrs` fall
 through onto the root BModal after its own bindings.
@@ -934,6 +921,26 @@ interceptor-dependent consumers. When changing how DXTable *sends* requests,
 check that the adapter seam still covers what interceptors used to. A
 bare-array response renders rows with no pager (never a silently empty table);
 plan: `plans/2026-07-20-dxtable-033-provider-contract-regression.md`.
+
+**Edit modal footer (#244):** DXTableEditorModal's buttons stack below a
+FOOTER width of 432px (27rem; `EDIT_FOOTER_STACK_BELOW_PX`, between a 430px
+phone's full-screen footer, 398px, and a 500px md modal's, 466px). ONE
+owner: `useContainerWidth` on `.dx-edit-footer-container` (stacked until
+measured, 24px band) sets `.dx-edit-footer--stacked` AND the DOM order
+(stacked: commit, Cancel, Delete; wide: Delete, Cancel, commit), so Tab
+order matches the screen. Not a `@container` query: CSS cannot change DOM
+order, and two owners could disagree. Keyed `v-for`, so Vue moves the
+buttons; moving a focused element blurs it, so a pre/post watcher pair
+restores focus across a flip, but only when focus fell to the document
+(a handler that moved it on purpose wins). Styles global (BModal
+teleports). BModal keeps the footer mounted while closed, which is why
+`useContainerWidth` treats a 0 by 0 entry (not rendered) as UNMEASURED:
+it publishes nothing and the next real width is judged without the
+hysteresis band, or a band-width footer was wide on the first open and
+stacked on the next (DXForm `auto` and DXStackingTable had the same latch
+through a hidden pane). Pinned by `DXTableEditorModal-Footer.test.ts`
+(real Tab presses, per-frame no-flash checks on the first and second open,
+focus across a resize) and `container-width-hidden.test.ts`.
 
 ## Composables
 

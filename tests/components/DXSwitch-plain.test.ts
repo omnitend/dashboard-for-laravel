@@ -1,4 +1,5 @@
 import { describe, it, expect, afterEach } from 'vitest';
+import { page } from 'vitest/browser';
 import { render } from 'vitest-browser-vue';
 import { h } from 'vue';
 import { BApp } from 'bootstrap-vue-next';
@@ -173,4 +174,62 @@ describe('DXField switchPlain (#244)', () => {
       expect(boxed.backgroundColor).toBe('rgb(195, 250, 170)');
     });
   }
+});
+
+describe('DXSwitch plain in a horizontal form row (#244)', () => {
+  afterEach(() => {
+    mounted.splice(0).forEach((screen) => screen.unmount());
+  });
+
+  /** Vertical centre of an element's first line of text, from a Range. */
+  const textCentre = (element: Element) => {
+    const range = document.createRange();
+    range.selectNodeContents(element);
+    const rect = range.getClientRects()[0];
+    expect(rect, 'the element has text').toBeTruthy();
+    return rect.top + rect.height / 2;
+  };
+  const boxCentre = (element: Element) => {
+    const rect = element.getBoundingClientRect();
+    return rect.top + rect.height / 2;
+  };
+
+  it('lines up like an input: row label, switch label and toggle share the input row\'s centre line', async () => {
+    await page.viewport(1280, 900);
+    const form = useForm({ name: 'Flour', visible: true });
+    const screen = render({
+      render: () =>
+        h(BApp, {}, () =>
+          h(DXForm, {
+            form,
+            layout: 'horizontal',
+            showSubmit: false,
+            fields: [
+              { key: 'name', type: 'text', label: 'Name' },
+              { key: 'visible', type: 'switch', label: 'Visible', switchPlain: true, textWhenTrue: 'Shown on the web shop', textWhenFalse: 'Hidden' },
+            ],
+          }),
+        ),
+    });
+    mounted.push(screen);
+    for (let attempt = 0; attempt < 150 && !themeApplied(); attempt++) await flush();
+    await flush();
+
+    const nameRow = screen.container.querySelector('[data-dx-field-key="name"]')!;
+    const switchRow = screen.container.querySelector('[data-dx-field-key="visible"]')!;
+    const nameLabel = nameRow.querySelector('label')!;
+    const input = nameRow.querySelector('input.form-control')!;
+    const switchRowLabel = switchRow.querySelector('label.col-form-label, legend.col-form-label')!;
+    const switchText = switchRow.querySelector('.form-check-label')!;
+    const toggle = switchRow.querySelector('.form-check-input')!;
+    expect(switchRow.querySelector('.dx-switch--plain'), 'the plain switch rendered').toBeTruthy();
+
+    // The text row: how far the label's text sits from the input's centre.
+    const inputRowOffset = textCentre(nameLabel) - boxCentre(input);
+    // The switch row must sit the same way: its label, the switch's own
+    // label and the toggle all on the row's centre line.
+    const switchRowCentre = textCentre(switchRowLabel) - inputRowOffset;
+    expect(boxCentre(toggle)).toBeCloseTo(switchRowCentre, 0);
+    expect(textCentre(switchText)).toBeCloseTo(switchRowCentre, 0);
+  });
 });

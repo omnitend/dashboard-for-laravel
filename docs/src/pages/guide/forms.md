@@ -555,7 +555,7 @@ const { isBelow } = useContainerWidth(
 `containerRef`, `width`, `hasMeasured`, `isBelow`, `isNarrowerThan(px)`, and
 `stop()` (called automatically when the owning scope is disposed).
 
-### Two things worth knowing
+### Three things worth knowing
 
 **It degrades to the narrow layout.** With no `ResizeObserver` — server
 rendering, or a very old browser — `width` stays at `initialWidth` (`0`), so
@@ -571,6 +571,13 @@ loses ~15-17px → it crosses back over the threshold → repeat, forever. Set
 `hysteresis` wider than a scrollbar (24px is comfortable) whenever the layout
 you drive can affect the container's width. `isNarrowerThan` is deliberately raw
 — it keeps no state, so apply your own margin if you need one.
+
+**A hidden container is unmeasured, not 0px wide.** While the element is not
+rendered (`display: none`: a `v-show`, an inactive tab pane, a closed modal
+that stays mounted) `width` keeps its last real value and `isBelow` does not
+change. When it is shown again, its width is judged against the plain
+`threshold`, without the `hysteresis` band, so it gets the same layout a first
+render at that width would.
 
 ## Laravel Integration
 
