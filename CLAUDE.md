@@ -764,18 +764,27 @@ the snapshot to make it pass. The group itself is the internal
 borderless input). Currency forwards `append` to DXCurrencyInput (before
 `v-bind="inputProps"`, so `inputProps.append` still wins) and ignores
 `prepend`; a percentage's `append` replaces its "%". **Plaintext
-percentage and currency are text too, affix or not (#260)**: a plaintext
-percentage takes DXNumericField's affix branch (its "%" is the trailing
-unit), and DXCurrencyInput's `plaintext` PROP renders DXFieldAffixGroup's
-text ("£12.50", symbol joined, "-£5.00", "CHF 12.50", plus `append`) with
-`dx-tabular`, bypassing the input machinery (no input, listeners or live
-region); only class/style/id/data-* reach it. DXFieldAffixGroup's text is
-the ONE plaintext-with-unit rendering: don't add another. With no input
-registered, BFormGroup renders the label as the fieldset's `<legend>`. An
-empty value keeps a line via `.dx-field-affix-plaintext:empty::before`
-(a zero-width space). The snapshot entries "percentage, plaintext" and
-"currency, plaintext" were re-recorded for #260; every other entry is still
-the 0.48.2 markup. Pinned by `DXField-PlaintextNumeric.test.ts`.
+number, percentage and currency are text too, affix or not (#260)**: a
+plaintext number or percentage takes DXNumericField's affix branch ("%" is
+a percentage's trailing unit) with `dx-tabular`, and DXCurrencyInput's
+`plaintext` PROP renders DXFieldAffixGroup's text ("£12.50", plus `append`)
+with `dx-tabular`, bypassing the input machinery (no input, listeners or
+live region); only class/style/id/data-* reach it. DXFieldAffixGroup's text
+is the ONE plaintext rendering for a value with a unit: don't add another.
+How value and unit join is `utils/affixText.ts`, shared by both: a prepend
+ending in a letter or digit is spaced ("approx 120", "CHF 12.50"), a
+symbol joins ("£120", "-£5": the minus goes first); an append starting
+with "%" joins, any other is spaced. Plaintext text-family and date fields
+still render a plaintext `<input>`. With no input registered, BFormGroup
+renders the label as the fieldset's `<legend>` (`col-form-label pt-0`);
+in a VERTICAL group theme.scss gives that legend a label's spacing
+(`.b-form-group > legend.col-form-label.pt-0`: no bottom padding, the
+form-label margin), which every legend row needed (it sat 3px low); a
+horizontal legend is inside `.row` and keeps the padding. An empty value
+keeps a line via `.dx-field-affix-plaintext:empty::before` (a zero-width
+space). The snapshot entries "number, plaintext", "percentage, plaintext"
+and "currency, plaintext" were re-recorded for #260; every other entry is
+still the 0.48.2 markup. Pinned by `DXField-PlaintextNumeric.test.ts`.
 
 ### DXBasicForm
 

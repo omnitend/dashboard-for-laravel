@@ -4,9 +4,10 @@
  * regress every consumer's layout. The snapshot below was recorded on the
  * code BEFORE the affix feature existed (0.48.2), so it pins today's markup
  * for every field type the feature touches, in every display state.
- * Two entries were re-recorded on purpose for #260, when a plaintext
- * percentage and currency became one line of text: "percentage, plaintext"
- * and "currency, plaintext". Every other entry is still the 0.48.2 markup.
+ * Three entries were re-recorded on purpose for #260, when a plaintext
+ * number, percentage and currency became one line of text: "number,
+ * plaintext", "percentage, plaintext" and "currency, plaintext". Every other
+ * entry is still the 0.48.2 markup.
  *
  * Generated ids (bvn's and Vue's `useId`) and scoped-style attributes are
  * normalised, since they move with render order and file paths, and

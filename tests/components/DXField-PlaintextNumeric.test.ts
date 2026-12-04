@@ -113,6 +113,67 @@ describe('a plaintext currency is one line of text', () => {
   });
 });
 
+describe('a plaintext number is one line of text', () => {
+  const notice = (extra: Partial<FieldDefinition> = {}): FieldDefinition =>
+    ({ key: 'notice', type: 'number', label: 'Online notice', plaintext: true, ...extra }) as FieldDefinition;
+
+  it('shows the value alone', async () => {
+    expect(await plaintextOf(notice(), { notice: 120 })).toBe('120');
+    expect(await plaintextOf(notice(), { notice: -2.5 })).toBe('-2.5');
+    expect(await plaintextOf(notice(), { notice: 0 })).toBe('0');
+  });
+
+  it('shows nothing for an empty value', async () => {
+    for (const empty of [null, undefined, '']) {
+      expect(await plaintextOf(notice(), { notice: empty })).toBe('');
+    }
+  });
+});
+
+describe('plaintext numbers and percentages use tabular figures, like currency', () => {
+  it.each([
+    ['number', { key: 'value', type: 'number', label: 'Value', plaintext: true }],
+    ['number with append', { key: 'value', type: 'number', label: 'Value', append: 'minutes', plaintext: true }],
+    ['percentage', { key: 'value', type: 'percentage', label: 'Value', plaintext: true }],
+  ] as Array<[string, FieldDefinition]>)('%s', async (_name, field) => {
+    const { root } = renderField(field, { value: 20 });
+    await flush();
+    const text = root.querySelector('.dx-field-affix-plaintext')!;
+    expect(text.classList.contains('dx-tabular')).toBe(true);
+    expect(getComputedStyle(text).fontVariantNumeric).toContain('tabular-nums');
+    expect(getComputedStyle(text).fontFamily).toContain('DX Figures');
+  });
+
+  it('an editable affixed number keeps its input group with no tabular class', async () => {
+    const { root } = renderField({ key: 'value', type: 'number', label: 'Value', append: 'minutes' }, { value: 20 });
+    await flush();
+    expect(root.querySelector('.dx-tabular')).toBeNull();
+    expect(root.querySelector('.input-group.dx-field-affix')?.getAttribute('class')).toBe('input-group dx-field-affix');
+  });
+});
+
+describe('a plaintext prepend: a symbol sits against the value, a word is spaced', () => {
+  it.each([
+    ['£', 120, '£120'],
+    ['£', -5, '-£5'],
+    ['CHF', 120, 'CHF 120'],
+    ['approx', 120, 'approx 120'],
+    ['approx', -5, 'approx -5'],
+    ['every', 2, 'every 2'],
+    ['~', 3, '~3'],
+  ] as Array<[string, number, string]>)('prepend %s, value %s: "%s"', async (prepend, value, expected) => {
+    expect(
+      await plaintextOf({ key: 'value', type: 'number', label: 'Value', prepend, plaintext: true }, { value }),
+    ).toBe(expected);
+  });
+
+  it('a text field with a symbol prepend', async () => {
+    expect(
+      await plaintextOf({ key: 'handle', type: 'text', label: 'Handle', prepend: '@', plaintext: true }, { handle: 'ada' }),
+    ).toBe('@ada');
+  });
+});
+
 describe('an empty plaintext percentage or currency', () => {
   it.each([
     ['percentage', { key: 'value', type: 'percentage', label: 'Value', plaintext: true }],
@@ -389,6 +450,96 @@ describe('plaintext percentage and currency rows line up with their labels', () 
     expect(gaps[0]).toBeGreaterThan(20);
     for (const [index, gap] of gaps.entries()) {
       expect(Math.abs(gap - gaps[0]!), rows[index]!.key!).toBeLessThan(0.5);
+    }
+  });
+});
+
+/**
+ * In a vertical form, a group with no single input gets its label as a
+ * `<legend>` (bvn's BFormGroup, classed `col-form-label pt-0`), which kept
+ * `.col-form-label`'s 11px bottom padding where a `<label>` has an 8px
+ * margin: the content of every legend row (plaintext text, radios, checkbox
+ * groups, switch-list rows) sat 3px lower than an input row's, and the row
+ * was 3px taller. Measured from rendered rects; horizontal rows do not move.
+ */
+describe('legend-labelled and label-labelled rows space alike', () => {
+  const options = [
+    { value: 'a', text: 'Half' },
+    { value: 'b', text: 'Full' },
+  ];
+
+  /** Bottom of the first rendered line of the field's own label text. */
+  const labelTextBottom = (field: Element) => {
+    const text = field.querySelector('.dx-field-label__text')!;
+    const range = document.createRange();
+    range.selectNodeContents(text);
+    return Array.from(range.getClientRects()).find((rect) => rect.height > 0)!.bottom;
+  };
+
+  const mountRows = async (layout: 'horizontal' | 'vertical') => {
+    await page.viewport(1200, 1200);
+    const screen = render({
+      render: () =>
+        h(BApp, {}, () =>
+          h(DXForm, {
+            form: useForm({ text: 'Ada', notice: 120, price: 12.5, radio: 'a', checks: ['a'] }),
+            showSubmit: false,
+            layout,
+            fields: [
+              { key: 'text', type: 'text', label: 'Name' },
+              { key: 'notice', type: 'number', label: 'Online notice', plaintext: true },
+              { key: 'price', type: 'currency', label: 'Price', plaintext: true },
+              { key: 'radio', type: 'radio', label: 'Portion', options },
+              { key: 'checks', type: 'checkbox-group', label: 'Sizes', options },
+            ],
+          }),
+        ),
+    });
+    mounted.push(screen);
+    await settled();
+    await document.fonts.ready;
+    await settled();
+    const field = (key: string) => screen.container.querySelector(`[data-dx-field-key="${key}"]`)!;
+    const contentTop = (key: string, selector: string) =>
+      field(key).querySelector(selector)!.getBoundingClientRect().top - labelTextBottom(field(key));
+    return {
+      field,
+      // Each row's content top, below its label text's bottom.
+      gaps: {
+        text: contentTop('text', 'input'),
+        notice: contentTop('notice', '.form-control-plaintext'),
+        price: contentTop('price', '.form-control-plaintext'),
+        radio: contentTop('radio', '.form-check'),
+        checks: contentTop('checks', '.form-check'),
+      },
+    };
+  };
+
+  it('vertical: a legend row has the label row\'s gap, and a text row its height', async () => {
+    const { field, gaps } = await mountRows('vertical');
+    // The instrument reads the two label kinds it means to compare.
+    expect(field('text').querySelector('label.form-label')).not.toBeNull();
+    expect(field('notice').querySelector(':scope > legend')).not.toBeNull();
+    expect(gaps.text).toBeGreaterThan(5);
+    for (const key of ['notice', 'price', 'radio', 'checks'] as const) {
+      expect(Math.abs(gaps[key] - gaps.text), key).toBeLessThan(0.5);
+    }
+    const height = (key: string) => field(key).getBoundingClientRect().height;
+    expect(Math.abs(height('notice') - height('text'))).toBeLessThan(0.5);
+    expect(Math.abs(height('price') - height('text'))).toBeLessThan(0.5);
+  });
+
+  it('horizontal: the legend keeps the padding that centres it on the control', async () => {
+    const { field } = await mountRows('horizontal');
+    for (const key of ['notice', 'price', 'radio', 'checks']) {
+      const legend = field(key).querySelector('legend')!;
+      expect(legend.getBoundingClientRect().left, key).toBeLessThan(
+        field(key).querySelector('.form-control-plaintext, .form-check')!.getBoundingClientRect().left,
+      );
+      expect(getComputedStyle(legend).paddingBottom, key).toBe(
+        getComputedStyle(field('text').querySelector('label')!).paddingBottom,
+      );
+      expect(getComputedStyle(legend).marginBottom, key).toBe('0px');
     }
   });
 });

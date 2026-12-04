@@ -1912,6 +1912,20 @@ fieldset:disabled .input-group > .btn.dx-password-reveal {
   }
 }
 
+// A vertical form group whose content has no single input (radio and
+// checkbox groups, a value slot, a repeater, plaintext text) gets its label
+// as a `<legend>` from bvn's BFormGroup, classed `col-form-label pt-0`. That
+// leaves `.col-form-label`'s bottom padding (an input's padding plus border,
+// 11px at the 16px base) under it, where a `<label>` has `.form-label`'s
+// 8px margin: every legend row's content sat 3px lower than an input row's.
+// A legend directly in the group is the vertical case (horizontal rows wrap
+// it in `.row`, where the padding is what centres it on the control), so
+// this gives it a label's spacing.
+.b-form-group > legend.col-form-label.pt-0 {
+  padding-bottom: 0;
+  margin-bottom: $form-label-margin-bottom;
+}
+
 // The plaintext value with its unit (DXFieldAffixGroup's text: an affixed
 // field, a plaintext percentage or currency, #260). An empty value shows no
 // text, but keeps its line: a zero-width space as generated content gives
