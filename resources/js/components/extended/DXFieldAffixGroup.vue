@@ -12,9 +12,11 @@
   - `plaintext`: the value followed by the unit as one line of static text,
     "120 minutes". An input group around a borderless input would leave the
     unit at the far edge of the row in a grey box. An empty value shows
-    neither, rather than a unit with nothing to qualify. This is the
-    library's ONE plaintext-with-unit rendering: a plaintext percentage
-    ("20%") and a plaintext DXCurrencyInput ("£12.50") use it too (#260).
+    neither, rather than a unit with nothing to qualify. A symbol sits
+    against the value, a word is spaced ("£120", "approx 120"; see
+    utils/affixText). This is the library's ONE plaintext rendering for a
+    value with or without a unit: a plaintext number ("120"), percentage
+    ("20%") and DXCurrencyInput ("£12.50") use it too (#260).
 -->
 <template>
     <div
@@ -41,6 +43,7 @@
 <script setup lang="ts">
 import { computed, useId, useSlots } from "vue";
 import DInputGroup from "../base/DInputGroup.vue";
+import { withAppendText, withPrependText } from "../../utils/affixText";
 
 interface Props {
     /** Resolved leading text. Empty or undefined: no leading cell. */
@@ -80,13 +83,10 @@ const describedBy = computed<string | undefined>(() => {
 const plaintextText = (): string => {
     const value = props.value;
     if (value === null || value === undefined || value === "") return "";
-    let text = String(value);
-    if (props.prepend) text = `${props.prepend} ${text}`;
-    // "20%", not "20 %": a percent sign sits against its number. An `append`
-    // slot replaces the text (it is rendered after this, in the template).
-    if (props.append && slots.append === undefined) {
-        text += props.append.startsWith("%") ? props.append : ` ${props.append}`;
-    }
-    return text;
+    // "£120" but "approx 120"; "20%" but "120 minutes" (utils/affixText). An
+    // `append` slot replaces the text (it is rendered after this, in the
+    // template).
+    const text = withPrependText(props.prepend, String(value));
+    return slots.append === undefined ? withAppendText(text, props.append) : text;
 };
 </script>

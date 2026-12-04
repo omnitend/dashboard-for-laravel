@@ -147,6 +147,7 @@ import { computed, nextTick, onBeforeUnmount, ref, useAttrs, useId, watch } from
 import DInputGroup from "../base/DInputGroup.vue";
 import DFormInput from "../base/DFormInput.vue";
 import DXFieldAffixGroup from "./DXFieldAffixGroup.vue";
+import { withPrependText } from "../../utils/affixText";
 
 defineOptions({ inheritAttrs: false });
 
@@ -255,17 +256,11 @@ function format(value: number | null | undefined): string {
 }
 
 // The plaintext amount (#260): the blurred input's text with the symbol
-// before it, "£12.50"; a minus sign goes before the symbol ("-£5.00"). A
-// symbol ending in a letter or digit ("CHF") is spaced from the amount, as a
-// word unit is; "" for an empty value, so the text shows nothing.
+// before it, joined as any plaintext prepend is (utils/affixText): "£12.50",
+// "-£5.00", "CHF 12.50". "" for an empty value, so the text shows nothing.
 const plaintextAmount = computed(() => {
     const amount = format(props.modelValue);
-    if (amount === "") return "";
-    const negative = amount.startsWith("-");
-    const digits = negative ? amount.slice(1) : amount;
-    const symbol = props.currencySymbol ?? "";
-    const separator = /[\p{L}\p{N}]$/u.test(symbol) ? " " : "";
-    return `${negative ? "-" : ""}${symbol}${separator}${digits}`;
+    return amount === "" ? "" : withPrependText(props.currencySymbol, amount);
 });
 
 // What reaches the plaintext text from the attrs: presentation and hooks,

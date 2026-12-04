@@ -4,6 +4,9 @@ import { h } from 'vue';
 import { BApp } from 'bootstrap-vue-next';
 import DXTable from '../../resources/js/components/extended/DXTable.vue';
 import DXCurrencyInput from '../../resources/js/components/extended/DXCurrencyInput.vue';
+import DXField from '../../resources/js/components/extended/DXField.vue';
+import { useForm } from '../../resources/js/composables/useForm';
+import type { FieldDefinition } from '../../resources/js/types';
 // The BUILT stat card: its value's figures face is a scoped rule.
 import { DXStatCard } from '../../dist/dashboard-for-laravel.js';
 
@@ -132,6 +135,59 @@ describe('tabular figures (#215)', () => {
       expect(Math.abs(textWidth(ones) - textWidth(eights))).toBeLessThan(0.05);
     } finally {
       box.remove();
+      screen.unmount();
+    }
+  });
+
+  it('a plaintext number and percentage (#260) line their digits up too', async () => {
+    const plaintextField = (key: string, type: string, value: number) =>
+      h(DXField, {
+        field: { key, type, label: key, plaintext: true } as FieldDefinition,
+        form: useForm({ [key]: value }),
+      });
+    const screen = render({
+      render: () =>
+        h(BApp, {}, () => [
+          plaintextField('ones', 'number', 1111),
+          plaintextField('eights', 'number', 8000),
+          plaintextField('onesRate', 'percentage', 11.1),
+          plaintextField('eightsRate', 'percentage', 80.8),
+        ]),
+    });
+    try {
+      await flush();
+      await loadFigures();
+      const text = (key: string) =>
+        screen.container.querySelector(`[data-dx-field-key="${key}"] .dx-field-affix-plaintext`)!;
+      expect(text('ones').textContent).toBe('1111');
+      expect(text('eightsRate').textContent).toBe('80.8%');
+      expect(Math.abs(textWidth(text('ones')) - textWidth(text('eights'))), 'number').toBeLessThan(0.05);
+      expect(Math.abs(textWidth(text('onesRate')) - textWidth(text('eightsRate'))), 'percentage').toBeLessThan(0.05);
+    } finally {
+      screen.unmount();
+    }
+  });
+
+  it('a plaintext number in a heading keeps the display face for its letters', async () => {
+    const screen = render({
+      render: () =>
+        h(BApp, {}, () =>
+          h('h3', [
+            h(DXField, {
+              field: { key: 'notice', type: 'number', label: 'Notice', append: 'minutes', plaintext: true } as FieldDefinition,
+              form: useForm({ notice: 120 }),
+            }),
+          ]),
+        ),
+    });
+    try {
+      await flush();
+      const text = screen.container.querySelector('.dx-field-affix-plaintext')!;
+      expect(text.classList.contains('dx-tabular')).toBe(true);
+      const family = getComputedStyle(text).fontFamily;
+      expect(family).toContain('DX Figures');
+      expect(family).toContain('Poppins');
+    } finally {
       screen.unmount();
     }
   });

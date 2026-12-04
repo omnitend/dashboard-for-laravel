@@ -162,13 +162,18 @@ const fields = [
 - `readonly` keeps the input group. `plaintext` shows the value followed by
   its unit as one line of text ("120 minutes", "every 2 weeks", "20% of
   takings"); an empty value shows nothing rather than a unit on its own.
+  A symbol sits against the value and a word is spaced: `prepend: '£'`
+  reads "£120" (a negative "-£5"), `prepend: 'approx'` reads "approx 120";
+  an `append` starting with "%" joins the number ("20%").
 - A field with neither option renders exactly as it did before they existed:
-  no input group, no extra markup. The exception is a `plaintext`
+  no input group, no extra markup. The exception is a `plaintext` `number`,
   `percentage` or `currency`, which is always one line of text, affix or
-  not: "20%", "£12.50", "£12.50 per kg" (earlier versions rendered a borderless
-  input beside grey cells). The amount is shown as the input shows it when
-  blurred (padded to `decimals`, `minorUnits` scaled, an `asFraction`
-  percentage as 0–100), currency digits in tabular figures.
+  not: "120", "20%", "£12.50", "£12.50 per kg" (earlier versions rendered a
+  borderless input, beside grey cells for the last two). The value is shown
+  as the input shows it when blurred (padded to `decimals`, `minorUnits`
+  scaled, an `asFraction` percentage as 0–100), its digits in tabular
+  figures. Plaintext text-family and date fields still render a borderless
+  input.
 
 ## Extended Component
 
