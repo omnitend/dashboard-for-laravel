@@ -8,8 +8,9 @@
   never `""` — so "no value" is one predictable shape (#152).
 
   `minorUnits` (#116) edits an integer-minor-unit model (pence) as major units
-  (pounds): display = model / 10^decimals, emit = input * 10^decimals (a whole
-  number, since more places than `decimals` are refused).
+  (pounds): display = model / 10^decimals, emit = the typed digits with the
+  point moved `decimals` places (#273: from the text, not by float
+  multiplication; a whole number, since more places are refused).
   `min`/`max`/`step` and the displayed text are always in MAJOR units — only
   the model is scaled.
 
@@ -58,20 +59,32 @@
         <template #prepend>
             <span class="input-group-text">{{ currencySymbol }}</span>
         </template>
-        <!-- `formatter` and `aria-describedby` come AFTER the attrs: the
-             formatter is how a refused input is undone (#220; it runs a
-             consumer's own formatter first), and the described-by list is
-             the consumer's plus the refusal message while it shows (just the
-             consumer's otherwise, so the markup is unchanged). Both are
-             computed from `$attrs` in the render, so a key added or removed
-             later is seen (`in` on the attrs proxy is not tracked). -->
+        <!-- CONTROLLED (#273): `model-value` plus an `update:model-value`
+             listener, so Vue's useModel keeps no copy inside BFormInput and
+             the input always shows `displayValue`, which only this component
+             writes. bvn's own update is ignored; `handleInput` judges every
+             input. (Uncontrolled, bvn kept the typed text in its own model
+             and a re-render wrote refused text back, which is what the old
+             formatter-based undo had to work around.) BFormInput stays, not a
+             plain <input>: it registers its id with the surrounding form
+             group, which is where the label's `for` and the group's state
+             come from. AFTER the attrs: `aria-describedby` (the consumer's
+             ids plus the refusal message's while it shows), and inert
+             `formatter`/`lazy-formatter`/`debounce`. Inert, not just left
+             out: a value left out is filled from a BApp `defaults` entry
+             (bvn's useDefaults), and a debounce would show the typed text
+             from bvn's pending buffer, a formatter would write the element.
+             Attrs are filtered in the render, so a key added later is seen. -->
         <DFormInput
             :model-value="displayValue"
             type="number"
             :step="step ?? defaultStep"
             v-bind="attrsForInput($attrs)"
-            :formatter="refuseExtraDecimals"
             :aria-describedby="describedByFor($attrs)"
+            :formatter="keepAsTyped"
+            :lazy-formatter="false"
+            :debounce="0"
+            @update:model-value="ignoreBvnModelUpdate"
             @input="handleInput"
             @focus="handleFocus"
             @blur="handleBlur"
@@ -153,15 +166,22 @@ const emit = defineEmits<{
 
 const attrs = useAttrs();
 
-// Attrs that must not reach DFormInput as given (#220):
-// - `formatter`: ours is bound instead and runs the consumer's first.
-// - `lazyFormatter`: bvn would then skip the formatter on input, and the
-//   refusal must run on input (a lazy consumer formatter runs eagerly).
+// Attrs that must not reach DFormInput as given (#220, #273):
+// - `formatter`, `lazyFormatter`: the consumer's formatter runs in
+//   `handleInput`, on every input, so this component stays the one owner of
+//   the text (bvn writing formatted text into the element itself would
+//   bypass the refusal).
+// - `debounce`, `debounceMaxWait`: bvn would show the typed text from its
+//   pending buffer until the debounce flushed, refused text included; the
+//   model is emitted on every accepted input anyway.
 // - `ariaDescribedby`: merged with the kebab-case key into one list.
 const HELD_BACK_ATTRS = new Set([
     "formatter",
     "lazyFormatter",
     "lazy-formatter",
+    "debounce",
+    "debounceMaxWait",
+    "debounce-max-wait",
     "ariaDescribedby",
 ]);
 
@@ -209,8 +229,9 @@ function format(value: number | null | undefined): string {
 // (reactive reformatting would round "3." to "3.00" under the user's cursor).
 // It resyncs from the model on blur, and on any model change that is not the
 // echo of this field's own last emit, focused or not; a change of `decimals`
-// or `minorUnits` always resyncs (#69, #220). It mirrors what bvn's
-// BFormInput holds, including "" for a transient unparseable state.
+// or `minorUnits` always resyncs (#69, #220). It is the ONE owner of the
+// input's text (#273: BFormInput is controlled and shows only this); "" while
+// a number input holds text it cannot parse yet, matching its `value`.
 const isFocused = ref(false);
 const displayValue = ref("");
 // The last text the field accepted (or was given from outside): what a
@@ -273,20 +294,44 @@ function decimalsMessage(places: number): string {
     return `Use no more than ${places} decimal ${places === 1 ? "place" : "places"}.`;
 }
 
-// Whether `raw` (the input's text, already known to parse to `num`) has more
-// decimal places than allowed. Trailing zeros round nothing, so "5.000" is
-// fine at 2 decimals. Plain decimal text is judged by its digits; anything
-// else a number input accepts (an exponent, "5e-3") by its value, snapped
-// back from float error the same way `toMinorUnits` does.
-function hasTooManyDecimals(raw: string, num: number): boolean {
-    const plain = /^\s*[+-]?\d*(?:\.(\d*))?\s*$/.exec(raw);
-    if (plain) {
-        const significant = (plain[1] ?? "").replace(/0+$/, "");
-        return significant.length > safeDecimals.value;
-    }
-    const scaled = Number((num * scale.value).toPrecision(15));
-    return !Number.isInteger(scaled);
+/**
+ * The digits of a number input's text, with its exponent applied to the
+ * decimal point (#273): "1.5e-3" is sign +, digits "15", point at -2. Judging
+ * places and converting to minor units from these digits, never from a
+ * float, keeps 16-digit amounts exact and an exponent from hiding places.
+ * `null` for text that is not a decimal number (the input type allows none).
+ */
+interface DecimalText {
+    negative: boolean;
+    digits: string;
+    /** How many of `digits` come before the decimal point (may be < 0 or > length). */
+    pointIndex: number;
 }
+
+function parseDecimalText(raw: string): DecimalText | null {
+    const match = /^\s*([+-]?)(\d*)(?:\.(\d*))?(?:[eE]([+-]?\d+))?\s*$/.exec(raw);
+    if (!match) return null;
+    const integerDigits = match[2] ?? "";
+    const fractionDigits = match[3] ?? "";
+    if (integerDigits === "" && fractionDigits === "") return null;
+    return {
+        negative: match[1] === "-",
+        digits: integerDigits + fractionDigits,
+        pointIndex: integerDigits.length + Number(match[4] ?? 0),
+    };
+}
+
+/**
+ * Significant places after the point: trailing zeros round nothing ("5.000").
+ * Arithmetic on positions, never a string the size of the exponent
+ * ("1e-999999999" would throw).
+ */
+function decimalPlaces(text: DecimalText): number {
+    const significant = text.digits.replace(/0+$/, "");
+    if (significant === "") return 0;
+    return Math.max(0, significant.length - text.pointIndex);
+}
+
 
 watch(
     () => [props.modelValue, props.decimals, props.minorUnits] as const,
@@ -311,40 +356,35 @@ function resyncFromModel(): void {
     lastEmitted = undefined;
 }
 
-// Each input event is judged ONCE, by bvn's `formatter` (below), which runs
-// first: BFormInput's own input listener is bound before the listeners that
-// fall through to it, ours included. Given back the last accepted text, bvn
-// puts that text into the element and its own model; `handleInput` then
-// reads the verdict here, since the element no longer holds the refused
-// text. (If bvn ever ran the listeners the other way round, `handleInput`
-// would judge the raw text itself, correctly, but nothing would undo it in
-// the element: the restore tests would go red.)
-const refusedEvents = new WeakMap<Event, boolean>();
+// bvn's own model update: the input is controlled, so nothing to do. This
+// listener has to exist (with the prop, it is what makes useModel controlled).
+function ignoreBvnModelUpdate(): void {}
 
-function isRefused(raw: string, event: Event): boolean {
-    const known = refusedEvents.get(event);
-    if (known !== undefined) return known;
-    const num = Number(raw);
-    const refused =
-        raw.trim() !== "" && Number.isFinite(num) && hasTooManyDecimals(raw, num);
-    refusedEvents.set(event, refused);
-    return refused;
+// bvn's formatter: the text as typed. Bound so a BApp default cannot supply
+// one; the consumer's runs in `handleInput` instead.
+function keepAsTyped(value: string): string {
+    return value;
 }
 
-// bvn's formatter hook: runs on input (and change) before bvn updates its
-// own model and the element. Returning the last accepted text undoes the
-// keystroke or paste in the element itself (bvn writes it back), so text
-// and model never diverge.
-// A consumer's own `formatter` (through `inputProps`) runs first, and the
-// refusal judges its result.
-function refuseExtraDecimals(value: string, event: Event): string {
+// HTML's "valid floating-point number": the only text a number input's
+// `value` can hold (anything else reads back as "").
+const VALID_NUMBER_TEXT = /^-?(?:\d+(?:\.\d+)?|\.\d+)(?:[eE][-+]?\d+)?$/;
+
+// A consumer's own `formatter` (through `inputProps`), applied to every input
+// (input events only, #273) before the refusal judges the result. Output a
+// number input cannot hold (" 5 ", "5.") would blank the field while a number
+// was stored, so it is ignored and the text as typed is used.
+function consumerFormatted(raw: string, event: Event): string {
     const consumerFormatter = attrs.formatter;
-    const formatted =
-        typeof consumerFormatter === "function"
-            ? String(consumerFormatter(value, event))
-            : value;
-    if (event?.type !== "input") return formatted;
-    return isRefused(formatted, event) ? lastAcceptedText : formatted;
+    if (typeof consumerFormatter !== "function") return raw;
+    const formatted = String(consumerFormatter(raw, event));
+    return formatted === "" || VALID_NUMBER_TEXT.test(formatted) ? formatted : raw;
+}
+
+// Put `text` into the element: a refusal leaves `displayValue` as it was, so
+// no render writes the restored text for us.
+function writeElement(element: HTMLInputElement, text: string): void {
+    if (element.value !== text) element.value = text;
 }
 
 function handleFocus(): void {
@@ -354,45 +394,70 @@ function handleFocus(): void {
 
 function handleInput(event: Event): void {
     const element = event.target as HTMLInputElement;
-    const raw = element.value;
-    if (isRefused(raw, event)) {
-        // Undone by the formatter (the element and bvn hold the last
-        // accepted text again); nothing to emit (#220).
-        displayValue.value = lastAcceptedText;
-        showRefusal(decimalsMessage(safeDecimals.value));
-        return;
-    }
-    if (raw === "" && element.validity.badInput) {
+    const typed = element.value;
+    if (typed === "" && element.validity.badInput) {
         // A number input reports "" for text it cannot parse YET ("-",
         // "1.5e"): not a clear. Emit nothing and keep the last accepted text
-        // for a later refusal; `displayValue` follows bvn, which took "".
+        // for a later refusal; `displayValue` matches the element's "".
         displayValue.value = "";
         return;
     }
-    clearRefusal();
-    emit("input", event);
-    displayValue.value = raw;
-    lastAcceptedText = raw;
-    const num = Number(raw);
-    if (raw.trim() === "" || !Number.isFinite(num)) {
-        emitModel(null);
+    const raw = consumerFormatted(typed, event);
+    const text = parseDecimalText(raw);
+    if (text !== null && decimalPlaces(text) > safeDecimals.value) {
+        refuse(element, decimalsMessage(safeDecimals.value));
         return;
     }
-    emitModel(props.minorUnits ? toMinorUnits(num) : num);
+    const model = text === null ? null : modelFor(raw, text);
+    if (model !== null && !Number.isFinite(model)) {
+        // Past what a number holds ("1e400", or "1e307" in minor units).
+        refuse(element, "Use a smaller amount.");
+        return;
+    }
+    clearRefusal();
+    // The element holds the accepted (formatted) text before anyone hears
+    // the input event.
+    displayValue.value = raw;
+    lastAcceptedText = raw;
+    writeElement(element, raw);
+    emit("input", event);
+    emitModel(model);
 }
 
-// Major units -> integer minor units, decimal-safely. Typed input reaching
-// here has at most `decimals` places (more are refused, #220), so the product
-// is a whole number up to float error: 19.99 * 100 is 1998.9999…, 1.15 * 100
-// is 114.99999…. The product is snapped back to its decimal value with 15
-// significant digits (what a double holds exactly; 12 cut 12345678901.23 to
-// 1234567890120) and rounded to the integer it stands for. Halves round AWAY
-// FROM ZERO, the accounting convention, which only matters for a value with
-// more places than `decimals`, which typing can no longer produce.
-function toMinorUnits(major: number): number {
-    const scaled = Number((major * scale.value).toPrecision(15));
-    const rounded = Math.sign(scaled) * Math.round(Math.abs(scaled));
-    return rounded === 0 ? 0 : rounded; // normalise -0
+// Undo the keystroke or paste: the last accepted text goes back into the
+// element, nothing is emitted (#220), and the message says why.
+function refuse(element: HTMLInputElement, message: string): void {
+    displayValue.value = lastAcceptedText;
+    writeElement(element, lastAcceptedText);
+    showRefusal(message);
+}
+
+function modelFor(raw: string, text: DecimalText): number {
+    return props.minorUnits ? toMinorUnits(text) : Number(raw);
+}
+
+// Major units -> integer minor units, from the TEXT's digits (#273): the
+// decimal point moves `decimals` places right, so "12345678901234.56" is
+// exactly 1234567890123456, where float multiplication lost the last digit.
+// Typed input has at most `decimals` places (more are refused, #220), so the
+// result is whole. Past Number.MAX_SAFE_INTEGER no number is exact; the
+// nearest one is returned, and past what a number holds, Infinity (refused
+// by the caller). Never builds a string longer than about 400 characters,
+// whatever the exponent.
+function toMinorUnits(text: DecimalText): number {
+    const leadingZeros = /^0*/.exec(text.digits)![0].length;
+    const core = text.digits.slice(leadingZeros);
+    if (core === "") return 0;
+    // Where the point falls in `core` once moved `decimals` places right.
+    const pointInCore = text.pointIndex + safeDecimals.value - leadingZeros;
+    if (pointInCore <= 0) return 0; // only zeros before the point
+    const trailingZeros = pointInCore - core.length;
+    if (trailingZeros > 400) return text.negative ? -Infinity : Infinity;
+    const integerText =
+        trailingZeros >= 0 ? core + "0".repeat(trailingZeros) : core.slice(0, pointInCore);
+    const magnitude = Number(integerText);
+    const minor = text.negative ? -magnitude : magnitude;
+    return minor === 0 ? 0 : minor; // normalise -0
 }
 
 // Consumer @blur/@focus listeners arrive through `$attrs` and are merged onto
