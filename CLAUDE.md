@@ -673,6 +673,25 @@ or two equal reads of 0 pass before it begins. Pinned by
 `DXForm-ErrorTab.test.ts`, `DXForm-TabState.test.ts`,
 `DXTable-ValidationSummary.test.ts`, `utils/formErrorTargets.test.ts`.
 
+### DXForm slot `model` and `setField` (#233)
+
+The `model` DXForm hands its slots is a COPY (context + form data, rebuilt
+on every change), wrapped in `shallowReadonly`: a top-level write warns in
+development and is a no-op (it never reached the form; Omni Tend shipped two
+unsaved-field bugs that way). Shallow on purpose: nested arrays/objects are
+the form's own and `model.list.push()` has always worked; a deep `readonly`
+would turn that into silent loss in production. Slots write other fields
+through `setField(key, value)` (`utils/formFieldWrite.ts`: key or dot path,
+marks touched, clears the error), defined in DXForm, DXFormField and DXField
+from their own `form`, and passed BY NAME through DXTableEditorModal's slot
+mapping (a new slot prop there must be added to each mapped slot). It
+clears `<key>.` errors when an array's rows differ from the form's CURRENT
+ones (or the same array comes back); unlike DXField's `update` it has no
+`lastSeenRows` baseline, so mutate-then-pass-a-copy is not detected (docs
+say to pass a new array). The `component` escape hatch gets no `setField`:
+an undeclared prop would land on the consumer's root as an attribute. Pinned by
+`tests/components/DXForm-SlotModel.test.ts`.
+
 ### DXCurrencyInput decimals (#220)
 
 BFormInput is driven CONTROLLED (#273): `model-value` plus an

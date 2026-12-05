@@ -72,22 +72,71 @@ Per-field slots are keyed by field key, e.g. `#value(price)` or `#hint(sku)`.
 > genuinely full-width, label-less blocks (a sub-table, an activity log).
 
 <SlotsTable client:load slots={[
-  { name: 'value(<key>)', props: 'field, model, value, update', description: 'Replace a field\'s input control with custom markup. On a plaintext field the content is wrapped in .dx-form-plaintext so display-only content lines up with the label (see Display-only values).' },
-  { name: 'span(<key>)', props: 'field, model, value, update', description: 'Full-width custom block for a field marked span: true.' },
+  { name: 'value(<key>)', props: 'field, model, value, update, setField', description: 'Replace a field\'s input control with custom markup. On a plaintext field the content is wrapped in .dx-form-plaintext so display-only content lines up with the label (see Display-only values).' },
+  { name: 'span(<key>)', props: 'field, model, value, update, setField', description: 'Full-width custom block for a field marked span: true.' },
   { name: 'info(<key>)', props: 'field, model', description: 'Rich info block rendered always-visible below the field (not the label popover).' },
   { name: 'info-popover(<key>)', props: 'field, model', description: 'Rich body for the label’s hover/focus info popover (lists, bold, paragraphs). Overrides the plain field.info text.' },
   { name: 'hint(<key>)', props: 'field, model', description: 'Override the hint text rendered below the field.' },
   { name: 'repeater-row(<key>)', props: 'row, index, fields, remove, path', description: 'Custom row layout for a repeater field.' },
-  { name: 'switch-list-item(<key>)', props: 'option, on', description: 'Extra content beside a switch-list row\'s toggle (e.g. a notes input bound to your own model).' },
-  { name: 'password-actions(<key>)', props: 'field, model, value, update, revealed, setRevealed, disabled', description: 'Extra controls beside a password field, after its input and reveal (eye) toggle (they wrap below it when the row is narrow) — e.g. a Generate button that calls update(...) and setRevealed(true). See DXField: Password actions.' },
-  { name: 'field(<key>)', props: 'field, model, targetAttrs', description: 'Fully replace a field\'s rendering (including its label), bypassing DXField entirely. Supersedes field-before/field-after for the same key. Rendered exactly as you write it, with no wrapper. Bind targetAttrs (v-bind="targetAttrs") on the element holding your control so a failed submit can scroll to it and a summary row can focus it; without it auto-scroll moves on to the next error and the summary row focuses the field\'s tab button instead.' },
-  { name: 'field-before(<key>)', props: 'field, model', description: 'Content rendered directly above a field (e.g. a quick-create button above a select).' },
-  { name: 'field-after(<key>)', props: 'field, model', description: 'Content rendered directly below a field.' },
-  { name: 'tab-content(<key>)', props: 'tab, model', description: 'Replace the entire body of a tab.' },
-  { name: 'tab-before(<key>)', props: 'tab, model', description: 'Content rendered before a tab\'s fields.' },
-  { name: 'tab-after(<key>)', props: 'tab, model', description: 'Content rendered after a tab\'s fields.' },
+  { name: 'switch-list-item(<key>)', props: 'option, on, setField', description: 'Extra content beside a switch-list row\'s toggle (e.g. a notes input bound to your own model).' },
+  { name: 'password-actions(<key>)', props: 'field, model, value, update, setField, revealed, setRevealed, disabled', description: 'Extra controls beside a password field, after its input and reveal (eye) toggle (they wrap below it when the row is narrow) — e.g. a Generate button that calls update(...) and setRevealed(true). See DXField: Password actions.' },
+  { name: 'field(<key>)', props: 'field, model, setField, targetAttrs', description: 'Fully replace a field\'s rendering (including its label), bypassing DXField entirely. Supersedes field-before/field-after for the same key. Rendered exactly as you write it, with no wrapper. Bind targetAttrs (v-bind="targetAttrs") on the element holding your control so a failed submit can scroll to it and a summary row can focus it; without it auto-scroll moves on to the next error and the summary row focuses the field\'s tab button instead.' },
+  { name: 'field-before(<key>)', props: 'field, model, setField', description: 'Content rendered directly above a field (e.g. a quick-create button above a select).' },
+  { name: 'field-after(<key>)', props: 'field, model, setField', description: 'Content rendered directly below a field.' },
+  { name: 'tab-content(<key>)', props: 'tab, model, setField', description: 'Replace the entire body of a tab.' },
+  { name: 'tab-before(<key>)', props: 'tab, model, setField', description: 'Content rendered before a tab\'s fields.' },
+  { name: 'tab-after(<key>)', props: 'tab, model, setField', description: 'Content rendered after a tab\'s fields.' },
   { name: 'footer', props: 'form', description: 'Content rendered after the form body.' },
 ]} />
+
+## Writing from a slot
+
+A slot's `model` is for **reading**: it is a copy of the form data (merged
+with `context`), rebuilt on every change. A write through it
+(`v-model="model.unit"`, `model.unit = 'kg'`) never reaches the form, so the
+save posts the old value; in development Vue warns "target is readonly".
+
+To change the slot's own field call `update(value)`. To change any other
+field call `setField(key, value)`, which also clears that field's validation
+error. `key` is a field key or a dot path (`address.city`, `lines.0.price`).
+
+```vue
+<DXForm :form="form" :fields="fields">
+  <template #value(frequency)="{ value, update, model, setField }">
+    <DFormSelect
+      :model-value="value"
+      :options="frequencies"
+      @update:model-value="update($event); setField('interval', 1)"
+    />
+    <DFormInput
+      v-if="value === 'custom'"
+      :model-value="model.interval"
+      @update:model-value="setField('interval', $event)"
+    />
+  </template>
+</DXForm>
+```
+
+A change made *inside* a nested array or object (`model.tags.push('new')`)
+does reach the form, because those are the form's own; replacing one
+(`model.tags = [...]`) does not. Prefer building the new value and passing
+it: `setField('tags', [...model.tags, 'new'])`.
+
+Three details:
+
+- For an array of rows, `setField` also clears the errors under the key
+  (`lines.3.price`) when the rows you pass differ from the current ones, so
+  an error never stays under the wrong row. It compares with the rows the
+  form holds at that moment, which is another reason to pass a new array
+  instead of changing the old one first.
+- The key is always read from the top of the form data, also in a slot
+  inside a repeater row: `setField('price', 5)` writes the form's `price`,
+  not the row's (use `lines.0.price`).
+- A key the form data does not have is added to it, and so to what the form
+  submits. That includes a key that only exists in `context`.
+
+A custom `component` field receives `model` as a prop, read-only in the same
+way, and no `setField`: give it what it needs to write through `inputProps`.
 
 ## Display-only values
 

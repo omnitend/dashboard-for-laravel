@@ -199,10 +199,10 @@ DXTable's own slots:
 <SlotsTable client:load slots={[
   { name: 'header', description: 'Custom card header content (overrides the title and the built-in New button)' },
   { name: 'head-end(<key>)', props: 'field, label', description: 'Additive content at the end of a column\'s header — a period total, a badge — keeping the sort indicator and hint' },
-  { name: 'edit-value(<key>)', props: 'field, model, value, update', description: 'Replace a field\'s control in the edit modal' },
-  { name: 'edit-span(<key>)', props: 'field, model, value, update', description: 'Full-width custom block for an edit-modal field marked span: true' },
-  { name: 'edit-password-actions(<key>)', props: 'item, field, value, update, revealed, setRevealed, disabled', description: 'Extra controls beside an edit-modal password field, after its input and reveal (eye) toggle — e.g. a Generate button; they wrap below the field when the row is narrow. item is null in create mode. See Password actions in the edit modal' },
-  { name: 'tab-content(<key>) / tab-before(<key>) / tab-after(<key>)', props: 'tab, model', description: 'Edit-modal tab content slots (see DXForm)' },
+  { name: 'edit-value(<key>)', props: 'item, field, value, update, setField', description: 'Replace a field\'s control in the edit modal' },
+  { name: 'edit-span(<key>)', props: 'item, value, update, setField, close', description: 'Full-width custom block for an edit-modal field marked span: true' },
+  { name: 'edit-password-actions(<key>)', props: 'item, field, value, update, setField, revealed, setRevealed, disabled', description: 'Extra controls beside an edit-modal password field, after its input and reveal (eye) toggle — e.g. a Generate button; they wrap below the field when the row is narrow. item is null in create mode. See Password actions in the edit modal' },
+  { name: 'tab-content(<key>) / tab-before(<key>) / tab-after(<key>)', props: 'item, tab, setField', description: 'Edit-modal tab content slots (see DXForm). setField(key, value) writes any field of the form being edited' },
 ]} />
 
 Every slot the **underlying table** supports is forwarded with its scope:

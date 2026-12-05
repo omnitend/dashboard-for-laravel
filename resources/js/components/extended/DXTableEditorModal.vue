@@ -82,6 +82,7 @@
                       @binding {object} item The row being edited (null in create mode).
                       @binding {any} value The current field value.
                       @binding {Function} update Call with a new value to update the field.
+                      @binding {Function} setField Call with a field key (or dot path) and a value to write any other field of the form, clearing its error.
                       @binding {object} field The field definition.
                     -->
                     <slot
@@ -89,6 +90,7 @@
                         :item="item"
                         :value="sp.value"
                         :update="sp.update"
+                        :set-field="sp.setField"
                         :field="sp.field"
                     />
                 </template>
@@ -104,6 +106,7 @@
                       @binding {object} item The row being edited (null in create mode).
                       @binding {any} value The current field value.
                       @binding {Function} update Call with a new value to update the field.
+                      @binding {Function} setField Call with a field key (or dot path) and a value to write any other field of the form, clearing its error.
                       @binding {Function} close Call to close the edit modal.
                     -->
                     <slot
@@ -111,6 +114,7 @@
                         :item="item"
                         :value="sp.value"
                         :update="sp.update"
+                        :set-field="sp.setField"
                         :close="close"
                     />
                 </template>
@@ -128,6 +132,7 @@
                       @binding {object} item The row being edited (null in create mode).
                       @binding {any} value The current field value.
                       @binding {Function} update Call with a new value to update the field.
+                      @binding {Function} setField Call with a field key (or dot path) and a value to write any other field of the form, clearing its error.
                       @binding {boolean} revealed Whether the password is currently shown as plain text.
                       @binding {Function} setRevealed Call with true to show the password (as the eye does) or false to mask it.
                       @binding {boolean} disabled Whether the field is disabled or read-only.
@@ -138,6 +143,7 @@
                         :item="item"
                         :value="sp.value"
                         :update="sp.update"
+                        :set-field="sp.setField"
                         :revealed="sp.revealed"
                         :set-revealed="sp.setRevealed"
                         :disabled="sp.disabled"
@@ -155,8 +161,9 @@
                       @slot Replaces the auto-rendered fields of edit-modal tab `<key>` with custom content. Name it `tab-content(<tabKey>)`.
                       @binding {object} item The row being edited (null in create mode).
                       @binding {object} tab The tab definition.
+                      @binding {Function} setField Call with a field key (or dot path) and a value to write any other field of the form, clearing its error.
                     -->
-                    <slot :name="`tab-content(${key})`" :item="item" :tab="sp.tab" />
+                    <slot :name="`tab-content(${key})`" :item="item" :tab="sp.tab" :set-field="sp.setField" />
                 </template>
                 <template
                     v-for="key in tabBeforeSlotKeys"
@@ -167,8 +174,9 @@
                       @slot Custom content rendered before the fields of edit-modal tab `<key>`. Name it `tab-before(<tabKey>)`.
                       @binding {object} item The row being edited (null in create mode).
                       @binding {object} tab The tab definition.
+                      @binding {Function} setField Call with a field key (or dot path) and a value to write any other field of the form, clearing its error.
                     -->
-                    <slot :name="`tab-before(${key})`" :item="item" :tab="sp.tab" />
+                    <slot :name="`tab-before(${key})`" :item="item" :tab="sp.tab" :set-field="sp.setField" />
                 </template>
                 <template
                     v-for="key in tabAfterSlotKeys"
@@ -179,8 +187,9 @@
                       @slot Custom content rendered after the fields of edit-modal tab `<key>`. Name it `tab-after(<tabKey>)`.
                       @binding {object} item The row being edited (null in create mode).
                       @binding {object} tab The tab definition.
+                      @binding {Function} setField Call with a field key (or dot path) and a value to write any other field of the form, clearing its error.
                     -->
-                    <slot :name="`tab-after(${key})`" :item="item" :tab="sp.tab" />
+                    <slot :name="`tab-after(${key})`" :item="item" :tab="sp.tab" :set-field="sp.setField" />
                 </template>
             </DXForm>
         </fieldset>

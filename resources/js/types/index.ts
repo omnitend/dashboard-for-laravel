@@ -744,12 +744,20 @@ export interface FormTab {
 export interface PasswordActionsSlotProps {
     /** The field definition being rendered. */
     field: FieldDefinition;
-    /** The model passed to field predicates (defaults to the live form data). */
+    /**
+     * The model passed to field predicates (defaults to the live form data).
+     * For reading: inside a DXForm it is a copy, so write with `setField`.
+     */
     model: any;
     /** The current field value. */
     value: any;
     /** Write a new value (also marks the field touched and clears its error). */
     update: (value: any) => void;
+    /**
+     * Write any other field of the form, by key or dot path (also marks it
+     * touched and clears its error).
+     */
+    setField: (key: string, value: any) => void;
     /** Whether the password is currently shown as plain text. */
     revealed: boolean;
     /**

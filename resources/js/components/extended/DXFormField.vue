@@ -29,11 +29,12 @@
     :name="`field(${field.key})`"
     :field="field"
     :model="model"
+    :setField="setField"
     :targetAttrs="targetAttrs"
   />
   <template v-else>
     <!-- Content inserted directly above the field. -->
-    <slot :name="`field-before(${field.key})`" :field="field" :model="model" />
+    <slot :name="`field-before(${field.key})`" :field="field" :model="model" :setField="setField" />
 
     <DXField
       :field="field"
@@ -54,7 +55,7 @@
     </DXField>
 
     <!-- Content inserted directly below the field. -->
-    <slot :name="`field-after(${field.key})`" :field="field" :model="model" />
+    <slot :name="`field-after(${field.key})`" :field="field" :model="model" :setField="setField" />
   </template>
 </template>
 
@@ -63,6 +64,7 @@ import { computed, useSlots } from "vue";
 import DXField from "./DXField.vue";
 import type { UseFormReturn } from "../../composables/useForm";
 import type { FieldDefinition, LabelCols } from "../../types";
+import { writeFormField } from "../../utils/formFieldWrite";
 
 interface Props {
   /** The field to render. */
@@ -79,6 +81,11 @@ interface Props {
 
 const props = defineProps<Props>();
 const slots = useSlots();
+
+/** `setField` for the field/field-before/field-after slots (#233). */
+function setField(key: string, value: any): void {
+  writeFormField(props.form, key, value);
+}
 
 /** What a `field(<key>)` slot binds to opt in to scroll/focus (#194). */
 const targetAttrs = computed(() => ({ "data-dx-field-key": props.field.key }));
