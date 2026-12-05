@@ -484,6 +484,68 @@ describe('resolveErrorTargets with failedRows (0.47.2 review)', () => {
     expect(target.focusKey).toBe('lines.2.price');
   });
 
+  describe('"(line N)" counts the rows the user sees (#232)', () => {
+    const softField = (extra: Partial<FieldDefinition> = {}) =>
+      linesField({ softDeleteKey: 'to_delete', ...extra });
+
+    it('a soft-deleted row above is not counted (with failedRows)', () => {
+      const lines = rows();
+      const failedRows = failedOn(lines);
+      (lines[0] as any).to_delete = true;
+      const [target] = resolveErrorTargets(
+        { 'lines.2.price': [MESSAGE] },
+        { fields: [softField()], model: { lines }, failedRows },
+      );
+      // Charlie is the second row on screen; a click still goes to index 2.
+      expect(target.label).toBe('Price (line 2)');
+      expect(target.focusKey).toBe('lines.2.price');
+    });
+
+    it('a soft-deleted row above is not counted (no failedRows)', () => {
+      const lines = rows();
+      (lines[0] as any).to_delete = true;
+      (lines[1] as any).to_delete = true;
+      const [target] = resolveErrorTargets(
+        { 'lines.2.price': [MESSAGE] },
+        { fields: [softField()], model: { lines } },
+      );
+      expect(target.label).toBe('Price (line 1)');
+    });
+
+    it('a soft-deleted row BELOW changes nothing', () => {
+      const lines = rows();
+      (lines[3] as any).to_delete = true;
+      const [target] = resolveErrorTargets(
+        { 'lines.2.price': [MESSAGE] },
+        { fields: [softField()], model: { lines } },
+      );
+      expect(target.label).toBe('Price (line 3)');
+    });
+
+    it('without softDeleteKey a flag of that name above is still counted', () => {
+      const lines = rows();
+      (lines[0] as any).to_delete = true;
+      const [target] = resolveErrorTargets(
+        { 'lines.2.price': [MESSAGE] },
+        { fields: [linesField()], model: { lines } },
+      );
+      expect(target.label).toBe('Price (line 3)');
+    });
+
+    it('rowLabel gets the same on-screen position', () => {
+      const lines = rows();
+      (lines[0] as any).to_delete = true;
+      const [target] = resolveErrorTargets(
+        { 'lines.2.price': [MESSAGE] },
+        {
+          fields: [softField({ rowLabel: (_row: any, index: number) => `Row ${index + 1}` })],
+          model: { lines },
+        },
+      );
+      expect(target.label).toBe('Row 2');
+    });
+  });
+
   describe('rowLabel gets the index "(line N)" would count', () => {
     const byIndex = linesField({ rowLabel: (_row: any, index: number) => `Row ${index + 1}` });
 
