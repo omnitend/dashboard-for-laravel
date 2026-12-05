@@ -10,7 +10,7 @@
 type AnyRecord = Record<string, any>;
 
 /** Segments that could pollute Object.prototype if written through. */
-const BLOCKED_SEGMENTS = new Set(["__proto__", "prototype", "constructor"]);
+export const BLOCKED_SEGMENTS = new Set(["__proto__", "prototype", "constructor"]);
 
 /** Split a dot path into segments, ignoring empty segments. */
 function splitPath(path: string): string[] {
