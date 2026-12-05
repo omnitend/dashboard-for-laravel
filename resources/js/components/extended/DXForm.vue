@@ -80,12 +80,14 @@
                         <!--
                           @slot Replaces the entire body of a tab, keyed by tab (slot name `tab-content(<tabKey>)`). Without a card (`:card-tabs="false"`) the body is spaced 1rem below the tab bar, as a field tab's is; in card mode the card's own padding is the only spacing.
                           @binding {FormTab} tab The tab definition being rendered.
-                          @binding {object} model Live form data merged with `context`, for predicates.
+                          @binding {object} model Live form data merged with `context`, for reading: it is a copy, so write with `setField`.
+                          @binding {(key: string, value: any) => void} setField Write any field of the form (a key or a dot path), clearing its validation error.
                         -->
                         <slot
                             :name="`tab-content(${tab.key})`"
                             :tab="tab"
                             :model="model"
+                            :set-field="setField"
                         />
                     </div>
 
@@ -93,9 +95,10 @@
                         <!--
                           @slot Content inserted above a tab's fields, keyed by tab (slot name `tab-before(<tabKey>)`).
                           @binding {FormTab} tab The tab definition being rendered.
-                          @binding {object} model Live form data merged with `context`, for predicates.
+                          @binding {object} model Live form data merged with `context`, for reading: it is a copy, so write with `setField`.
+                          @binding {(key: string, value: any) => void} setField Write any field of the form (a key or a dot path), clearing its validation error.
                         -->
-                        <slot :name="`tab-before(${tab.key})`" :tab="tab" :model="model" />
+                        <slot :name="`tab-before(${tab.key})`" :tab="tab" :model="model" :set-field="setField" />
 
                         <DXFormField
                             v-for="field in visibleFieldsFor(tab)"
@@ -117,9 +120,10 @@
                         <!--
                           @slot Content inserted below a tab's fields, keyed by tab (slot name `tab-after(<tabKey>)`).
                           @binding {FormTab} tab The tab definition being rendered.
-                          @binding {object} model Live form data merged with `context`, for predicates.
+                          @binding {object} model Live form data merged with `context`, for reading: it is a copy, so write with `setField`.
+                          @binding {(key: string, value: any) => void} setField Write any field of the form (a key or a dot path), clearing its validation error.
                         -->
-                        <slot :name="`tab-after(${tab.key})`" :tab="tab" :model="model" />
+                        <slot :name="`tab-after(${tab.key})`" :tab="tab" :model="model" :set-field="setField" />
                     </div>
                 </DTab>
             </DTabs>
@@ -222,6 +226,7 @@ import {
     nextTick,
     onBeforeUnmount,
     ref,
+    shallowReadonly,
     useId,
     watch,
     type ComponentPublicInstance,
@@ -235,6 +240,7 @@ import DXFormField from "./DXFormField.vue";
 import DXSaveButton from "./DXSaveButton.vue";
 import DXFormErrorSummary, { type ErrorSummarySelection } from "./DXFormErrorSummary.vue";
 import { resolveErrorTargets, type ErrorTarget } from "../../utils/formErrorTargets";
+import { writeFormField } from "../../utils/formFieldWrite";
 import type {
     SubmitFailure,
     UseFormReturn,
@@ -503,10 +509,23 @@ const fieldByKey = computed<Record<string, FieldDefinition>>(() => {
 
 // ————————————————— model for predicates (live form data + context)
 
-const model = computed(() => ({
-    ...(props.context ?? {}),
-    ...resolvedForm.value.data,
-}));
+// A COPY, rebuilt on every change, so a write through it never reached the
+// form: a slot's `v-model="model.x"` looked changed and the save posted the
+// old value (#233). `shallowReadonly` makes such a write warn in development
+// (and stay a no-op, as it always was). Shallow on purpose: nested arrays and
+// objects are the form's own, and a change inside one has always worked.
+// Slots write through `setField`.
+const model = computed(() =>
+    shallowReadonly({
+        ...(props.context ?? {}),
+        ...resolvedForm.value.data,
+    }),
+);
+
+/** `setField` for this form's slots: write any field, clearing its error. */
+function setField(key: string, value: any): void {
+    writeFormField(resolvedForm.value, key, value);
+}
 
 // Thin wrappers binding the shared formSchema predicates to this form's live
 // model (context + form data), so field/tab visibility follows the one rule

@@ -7,6 +7,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **`setField(key, value)` on DXForm's slots** (`value`, `span`, `field`,
+  `field-before`, `field-after`, `tab-content`, `tab-before`, `tab-after`,
+  `password-actions`, `switch-list-item`, and DXTable's `edit-*` and edit-modal tab slots): write
+  any field of the form from a slot, by key or dot path, clearing its
+  validation error. Until now a slot could only write its own field, through
+  `update` (#233).
+
+### Changed
+
+- **A slot's `model` is read-only at its top level.** It has always been a
+  copy of the form data, so `v-model="model.x"` or `model.x = y` in a slot
+  looked as if it worked and the save posted the old value. Such a write now
+  logs Vue's "target is readonly" warning in development; in production it
+  is ignored, as before. If you see the warning, that field was not being
+  saved: switch to `setField('x', y)`. Changes inside a nested array or
+  object (`model.tags.push(...)`) are unaffected (#233).
+
+### Fixed
+
+- Docs: DXTable's `edit-value`, `edit-span` and edit-modal tab slots were
+  listed with a `model` prop they do not receive; they receive `item`.
+
 ## [0.51.0] - 2026-12-04
 
 ### Added
