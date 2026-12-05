@@ -16,6 +16,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   validation error. Until now a slot could only write its own field, through
   `update` (#233).
 
+- `InferFormData<TFields>` is exported: the form data type `defineForm`
+  infers from a list of fields, for a helper that wraps `defineForm` and
+  declares its own return type (#239).
+
 ### Changed
 
 - **A slot's `model` is read-only at its top level.** It has always been a
@@ -31,6 +35,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   with `softDeleteKey` that has a soft-deleted row above. If your
   `rowLabel` reads `model.lines[index]`, read the `row` argument instead
   (#232).
+
+- **`defineForm` rejects a field option it does not know, in a list written
+  inline.** A misspelt option used to compile and then do nothing:
+  `attrs: {...}` (the option is `inputProps`) never reached the input. It is
+  now a type error at that key, naming it (`UnknownFieldOption<"attrs">`),
+  on a repeater's sub-fields too. If a `defineForm` call starts failing
+  after this update, the named option was being ignored: correct the name,
+  or remove it. Types only; nothing changes at runtime (#239).
+
+  Not checked, because the keys were declared and not misspelt: a list typed
+  elsewhere (`FormFieldDefinition[]`, or your own `AppField[]` with extra
+  keys), and a field whose type has a string index signature. Two cases
+  need a change on your side: a field of your own extended type placed
+  *inside* an inline list (cast it `as FormFieldDefinition`, or type the
+  list), and a generic helper that forwards its list to `defineForm` (cast
+  the list and declare the return type with `InferFormData`; the example is
+  on that type).
 
 ### Fixed
 
