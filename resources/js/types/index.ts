@@ -312,10 +312,13 @@ export interface FieldDefinition {
     /**
      * For a field whose value is a list of rows (a `repeater`, or a span
      * field that renders its own rows and owns `key.N.*` error keys): the
-     * row's own name, called with the row (`model[key][index]`, or `{}` when
-     * the model has no such row) and its 0-based index (for a failure's row
-     * that has since moved, its current index; once removed, the index it
-     * failed at: the index "(line N)" counts). When it returns a
+     * row's own name, called with the row (or `{}` when the model has no
+     * such row) and its 0-based position (for a failure's row that has
+     * since moved, its current one; once removed, the one it failed at: the
+     * position "(line N)" counts). With `softDeleteKey`, rows flagged
+     * deleted are not shown and not counted, so the position is the row's
+     * place on screen, not its array index: read the row from the first
+     * argument. When it returns a
      * non-empty string, the error summary lists that row's errors under it
      * alone ("Chaucer Ale (Pint): Enter a price.") instead of
      * "<sub-field label> (line N)". Returning `undefined`, `null` or `""`
@@ -741,12 +744,20 @@ export interface FormTab {
 export interface PasswordActionsSlotProps {
     /** The field definition being rendered. */
     field: FieldDefinition;
-    /** The model passed to field predicates (defaults to the live form data). */
+    /**
+     * The model passed to field predicates (defaults to the live form data).
+     * For reading: inside a DXForm it is a copy, so write with `setField`.
+     */
     model: any;
     /** The current field value. */
     value: any;
     /** Write a new value (also marks the field touched and clears its error). */
     update: (value: any) => void;
+    /**
+     * Write any other field of the form, by key or dot path (also marks it
+     * touched and clears its error).
+     */
+    setField: (key: string, value: any) => void;
     /** Whether the password is currently shown as plain text. */
     revealed: boolean;
     /**

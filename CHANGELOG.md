@@ -9,11 +9,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **`setField(key, value)` on DXForm's slots** (`value`, `span`, `field`,
+  `field-before`, `field-after`, `tab-content`, `tab-before`, `tab-after`,
+  `password-actions`, `switch-list-item`, and DXTable's `edit-*` and edit-modal tab slots): write
+  any field of the form from a slot, by key or dot path, clearing its
+  validation error. Until now a slot could only write its own field, through
+  `update` (#233).
+
 - `InferFormData<TFields>` is exported: the form data type `defineForm`
   infers from a list of fields, for a helper that wraps `defineForm` and
   declares its own return type (#239).
 
 ### Changed
+
+- **A slot's `model` is read-only at its top level.** It has always been a
+  copy of the form data, so `v-model="model.x"` or `model.x = y` in a slot
+  looked as if it worked and the save posted the old value. Such a write now
+  logs Vue's "target is readonly" warning in development; in production it
+  is ignored, as before. If you see the warning, that field was not being
+  saved: switch to `setField('x', y)`. Changes inside a nested array or
+  object (`model.tags.push(...)`) are unaffected (#233).
+
+- **`rowLabel(row, index)` receives the row's position on screen**, where
+  before it received its array index. The two differ only for a repeater
+  with `softDeleteKey` that has a soft-deleted row above. If your
+  `rowLabel` reads `model.lines[index]`, read the `row` argument instead
+  (#232).
 
 - **`defineForm` rejects a field option it does not know, in a list written
   inline.** A misspelt option used to compile and then do nothing:
@@ -31,6 +52,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   list), and a generic helper that forwards its list to `defineForm` (cast
   the list and declare the return type with `InferFormData`; the example is
   on that type).
+
+### Fixed
+
+- Docs: DXTable's `edit-value`, `edit-span` and edit-modal tab slots were
+  listed with a `model` prop they do not receive; they receive `item`.
+
+- **The error summary's "(line N)" counts only the rows on screen.** For a
+  repeater with `softDeleteKey`, rows flagged deleted stay in the data but
+  are not shown; they were still counted, so after one was removed the line
+  numbers no longer matched what the user saw. A row removed after it
+  failed keeps the line it failed on (#232).
 
 ## [0.51.0] - 2026-12-04
 

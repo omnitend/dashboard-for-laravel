@@ -23,6 +23,7 @@
           @binding {any} model The model passed to field predicates (defaults to the live form data).
           @binding {any} value The current field value.
           @binding {(value: any) => void} update Setter that writes the value back and clears the field's validation error, and every error under `<key>.` when the value is an array whose rows were added, removed, replaced or reordered (rows the slot draws itself).
+          @binding {(key: string, value: any) => void} setField Write any OTHER field of the form, clearing its validation error. The key (or dot path) is read from the top of the form data, also inside a repeater row. Inside a DXForm `model` is a copy for reading, so a write through it is lost.
         -->
         <slot
             name="span"
@@ -30,6 +31,7 @@
             :model="model"
             :value="fieldValue"
             :update="setValueFromSlot"
+            :set-field="setField"
         />
     </div>
 
@@ -87,6 +89,7 @@
                 :model="model"
                 :value="fieldValue"
                 :update="setValueFromSlot"
+                :set-field="setField"
             />
         </div>
         <!--
@@ -95,6 +98,7 @@
           @binding {any} model The model passed to field predicates (defaults to the live form data).
           @binding {any} value The current field value.
           @binding {(value: any) => void} update Setter that writes the value back and clears the field's validation error, and every error under `<key>.` when the value is an array whose rows were added, removed, replaced or reordered (rows the slot draws itself).
+          @binding {(key: string, value: any) => void} setField Write any OTHER field of the form, clearing its validation error. The key (or dot path) is read from the top of the form data, also inside a repeater row. Inside a DXForm `model` is a copy for reading, so a write through it is lost.
         -->
         <slot
             v-else-if="showValueSlot && $slots.value"
@@ -103,6 +107,7 @@
             :model="model"
             :value="fieldValue"
             :update="setValueFromSlot"
+            :set-field="setField"
         />
         <template v-else>
             <!-- Checkbox (horizontal): the row label (shell #label) names the
@@ -198,11 +203,13 @@
                               @slot Extra per-row content beside a switch-list row's toggle (e.g. a notes input the consumer binds to their own model).
                               @binding {FieldOption} option The option this row renders.
                               @binding {boolean} on Whether the row's switch is currently on.
+                              @binding {(key: string, value: any) => void} setField Write any field of the form (a key or a dot path from the top of the form data), clearing its validation error: e.g. the notes field a row's input edits.
                             -->
                             <slot
                                 name="switch-list-item"
                                 :option="option"
                                 :on="switchListIsOn(option)"
+                                :set-field="setField"
                             />
                         </div>
                     </DFormGroup>
@@ -381,6 +388,7 @@
                           @binding {any} model The model passed to field predicates (defaults to the live form data).
                           @binding {any} value The current field value.
                           @binding {(value: any) => void} update Setter that writes the value back and clears the field's validation error.
+                          @binding {(key: string, value: any) => void} setField Write any OTHER field of the form, clearing its validation error. The key (or dot path) is read from the top of the form data, also inside a repeater row. Inside a DXForm `model` is a copy for reading, so a write through it is lost.
                           @binding {boolean} revealed Whether the password is currently shown as plain text.
                           @binding {(revealed: boolean) => void} setRevealed Show (`true`) or mask (`false`) the password, exactly as the eye does. A no-op on a `revealable: false` field.
                           @binding {boolean} disabled Whether the field is disabled or read-only, so actions that change the value can disable themselves.
@@ -391,6 +399,7 @@
                             :model="model"
                             :value="fieldValue"
                             :update="setValue"
+                            :set-field="setField"
                             :revealed="passwordRevealed"
                             :set-revealed="setPasswordRevealed"
                             :disabled="isDisabled || isReadonly"
@@ -482,6 +491,7 @@ import type {
 } from "../../types";
 import { humaniseErrorKey } from "../../utils/formErrorTargets";
 import { getByPath, setByPath } from "../../utils/objectPath";
+import { writeFormField } from "../../utils/formFieldWrite";
 
 // Async to break the DXField <-> DXRepeater circular import.
 const DXRepeater = defineAsyncComponent(() => import("./DXRepeater.vue"));
@@ -794,6 +804,11 @@ function setValue(value: any): void {
     }
     props.form.touched[errorKey.value] = true;
     props.form.clearError(errorKey.value);
+}
+
+/** `setField` for this field's slots: write any field of the form (#233). */
+function setField(key: string, value: any): void {
+    writeFormField(props.form, key, value);
 }
 
 /** The raw rows of an array value, in order, or null for any other value. */
