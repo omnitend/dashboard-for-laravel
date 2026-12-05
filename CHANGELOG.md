@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **`defineForm` rejects a field option it does not know.** A misspelt
+  option used to compile and then do nothing: `attrs: {...}` (the option is
+  `inputProps`) never reached the input. It is now a type error at that
+  key, on a repeater's sub-fields too. If your build starts failing on a
+  `defineForm` call after this update, the named option was being ignored:
+  correct the name, or remove it. Types only; nothing changes at runtime
+  (#239).
+
 ## [0.51.0] - 2026-12-04
 
 ### Added

@@ -24,6 +24,26 @@ type InferFormData<TFields extends readonly FormFieldDefinition[]> = {
 };
 
 /**
+ * One field with every key `FormFieldDefinition` does not declare typed
+ * `never`, so a misspelt option is an error at that key (#239). TypeScript
+ * runs no excess-property check against a generic constraint, which is how
+ * `attrs: {...}` (the option is `inputProps`) used to compile and then be
+ * ignored. A repeater's sub-fields (`fields`) are checked the same way.
+ */
+type KnownFieldKeysOnly<TField> = {
+    [K in keyof TField]: K extends keyof FormFieldDefinition
+        ? K extends "fields"
+            ? KnownFieldKeysOnlyIn<TField[K]>
+            : TField[K]
+        : never;
+};
+
+/** `KnownFieldKeysOnly` over each field of a list (tuple shape kept). */
+type KnownFieldKeysOnlyIn<TFields> = TFields extends readonly unknown[]
+    ? { [Index in keyof TFields]: KnownFieldKeysOnly<TFields[Index]> }
+    : TFields;
+
+/**
  * Return type for defineForm
  */
 export interface DefineFormReturn<TData extends Record<string, any>> {
@@ -43,7 +63,7 @@ export interface DefineFormReturn<TData extends Record<string, any>> {
  * ] as const);
  */
 export function defineForm<const TFields extends readonly FormFieldDefinition[]>(
-    fieldDefinitions: TFields,
+    fieldDefinitions: TFields & KnownFieldKeysOnlyIn<TFields>,
 ): DefineFormReturn<InferFormData<TFields>> {
     type FormData = InferFormData<TFields>;
 
