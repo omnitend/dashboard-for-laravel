@@ -199,6 +199,7 @@ export type { ErrorSummarySelection } from "./components/extended/DXFormErrorSum
 export type {
     FormFieldDefinition,
     DefineFormReturn,
+    InferFormData,
 } from "./composables/defineForm";
 
 export type {
