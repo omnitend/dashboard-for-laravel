@@ -7,14 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.52.0] - 2026-12-05
+
 ### Added
 
 - **`setField(key, value)` on DXForm's slots** (`value`, `span`, `field`,
   `field-before`, `field-after`, `tab-content`, `tab-before`, `tab-after`,
-  `password-actions`, `switch-list-item`, and DXTable's `edit-*` and edit-modal tab slots): write
-  any field of the form from a slot, by key or dot path, clearing its
-  validation error. Until now a slot could only write its own field, through
-  `update` (#233).
+  `password-actions`, `switch-list-item`, and DXTable's `edit-*` and
+  edit-modal tab slots): write any field of the form from a slot, by key or
+  dot path, clearing its validation error. Until now a slot could only write
+  its own field, through `update` (#233).
 
 - `InferFormData<TFields>` is exported: the form data type `defineForm`
   infers from a list of fields, for a helper that wraps `defineForm` and
