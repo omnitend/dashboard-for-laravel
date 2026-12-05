@@ -308,14 +308,45 @@ export function resolveErrorTargets(
     };
 
     /**
+     * A row's position among the rows the user SEES: its array index less
+     * the rows above it that carry the field's `softDeleteKey` flag
+     * (DXRepeater keeps those in the array and does not render them), so
+     * "(line N)" matches the screen (#232). The array index itself when the
+     * field has no `softDeleteKey`. DXRepeater's row slots count the same
+     * way (`index`: "position among visible rows").
+     */
+    const visiblePositionOf = (
+        field: FieldDefinition,
+        index: number,
+        rowsToCount?: ReadonlyArray<unknown>,
+    ): number => {
+        const softDeleteKey = field.softDeleteKey;
+        if (!softDeleteKey) return index;
+        const rows = rowsToCount ?? getByPath(model, field.key);
+        if (!Array.isArray(rows)) return index;
+        let hiddenAbove = 0;
+        for (let above = 0; above < index && above < rows.length; above += 1) {
+            const row = rows[above];
+            // The same test as DXRepeater's `isSoftDeleted`.
+            if (row && typeof row === "object" && Boolean(row[softDeleteKey])) {
+                hiddenAbove += 1;
+            }
+        }
+        return index - hiddenAbove;
+    };
+
+    /**
      * The label and focus key for an owned error key. For a row key
      * (`field.N.sub`) with a captured failed row, both follow that row: the
      * label is read from the row as it was when the submit failed, and the
      * focus key uses the row's current index, or is the field's key when the
      * row is gone. "(line N)" then counts the row's CURRENT position while it
      * exists (the line a click takes the user to), and the position it failed
-     * at once it is gone. `rowLabel(row, index)` is given that same index, so
-     * a name built from the index agrees with the line form.
+     * at once it is gone; either way less the soft-deleted rows above it
+     * (`visiblePositionOf`: the live rows for a present row, the rows as
+     * they were at the failure, `failedRow.siblings`, for a gone one). `rowLabel(row, index)` is given that same
+     * position, so a name built from the index agrees with the line form.
+     * The focus key keeps the ARRAY index: it is a data path.
      */
     const ownedTarget = (
         errorKey: string,
@@ -339,6 +370,11 @@ export function resolveErrorTargets(
 
         let rowModel: Record<string, any>;
         let lineIndex = failedIndex;
+        // The rows "(line N)" is counted among: the live ones, except for a
+        // row that is gone, which keeps the line it FAILED on, counted among
+        // the rows as they were then (a row above removed since must not
+        // renumber it).
+        let rowsToCount: ReadonlyArray<unknown> | undefined;
         let focusKey = errorKey;
         if (failedRow !== undefined) {
             rowModel = failedRow.snapshot;
@@ -349,6 +385,7 @@ export function resolveErrorTargets(
                 focusKey = [field.key, String(currentIndex), ...rest].join(".");
             } else {
                 focusKey = field.key;
+                rowsToCount = failedRow.siblings;
             }
         } else {
             // DXRepeater renders a sub-field with the ROW as its model, so its
@@ -356,10 +393,11 @@ export function resolveErrorTargets(
             const row = getByPath(model, `${field.key}.${first}`);
             rowModel = row !== null && typeof row === "object" ? row : {};
         }
-        const rowName = rowLabelFor(field, rowModel, lineIndex);
+        const linePosition = visiblePositionOf(field, lineIndex, rowsToCount);
+        const rowName = rowLabelFor(field, rowModel, linePosition);
         if (rowName !== null) return { label: rowName, focusKey };
         const base = subField ? labelFor(subField, rowModel) : labelFor(field);
-        return { label: `${base} (line ${lineIndex + 1})`, focusKey };
+        return { label: `${base} (line ${linePosition + 1})`, focusKey };
     };
 
     // ——— one target per error key with at least one message

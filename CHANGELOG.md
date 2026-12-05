@@ -26,10 +26,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   saved: switch to `setField('x', y)`. Changes inside a nested array or
   object (`model.tags.push(...)`) are unaffected (#233).
 
+- **`rowLabel(row, index)` receives the row's position on screen**, where
+  before it received its array index. The two differ only for a repeater
+  with `softDeleteKey` that has a soft-deleted row above. If your
+  `rowLabel` reads `model.lines[index]`, read the `row` argument instead
+  (#232).
+
 ### Fixed
 
 - Docs: DXTable's `edit-value`, `edit-span` and edit-modal tab slots were
   listed with a `model` prop they do not receive; they receive `item`.
+
+- **The error summary's "(line N)" counts only the rows on screen.** For a
+  repeater with `softDeleteKey`, rows flagged deleted stay in the data but
+  are not shown; they were still counted, so after one was removed the line
+  numbers no longer matched what the user saw. A row removed after it
+  failed keeps the line it failed on (#232).
 
 ## [0.51.0] - 2026-12-04
 
