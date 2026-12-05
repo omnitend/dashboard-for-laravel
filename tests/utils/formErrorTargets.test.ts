@@ -532,6 +532,54 @@ describe('resolveErrorTargets with failedRows (0.47.2 review)', () => {
       expect(target.label).toBe('Price (line 3)');
     });
 
+    /** The failure on row 2 as useForm captures it, with the rows as they were. */
+    const failedWithSiblings = (lines: any[]) => ({
+      'lines.2': {
+        row: lines[2],
+        snapshot: { ...lines[2] },
+        siblings: lines.map((row) => ({ ...row })),
+      },
+    });
+
+    it('a row that is gone keeps the line it failed on: a row above deleted AFTER the failure is still counted', () => {
+      const lines = rows();
+      const failedRows = failedWithSiblings(lines);
+      // Charlie failed on line 3. Then Alpha and Charlie were both removed.
+      (lines[0] as any).to_delete = true;
+      (lines[2] as any).to_delete = true;
+      const [target] = resolveErrorTargets(
+        { 'lines.2.price': [MESSAGE] },
+        { fields: [softField()], model: { lines }, failedRows },
+      );
+      expect(target.focusKey).toBe('lines');
+      expect(target.label).toBe('Price (line 3)');
+    });
+
+    it('a row that is gone: a row above deleted BEFORE the failure is not counted', () => {
+      const lines = rows();
+      (lines[0] as any).to_delete = true;
+      const failedRows = failedWithSiblings(lines);
+      // Charlie failed on line 2 (Alpha was already hidden), then was spliced out.
+      lines.splice(2, 1);
+      const [target] = resolveErrorTargets(
+        { 'lines.2.price': [MESSAGE] },
+        { fields: [softField()], model: { lines }, failedRows },
+      );
+      expect(target.focusKey).toBe('lines');
+      expect(target.label).toBe('Price (line 2)');
+    });
+
+    it('a row that is not an object is never read as soft-deleted', () => {
+      const [target] = resolveErrorTargets(
+        { 'tags.2': [MESSAGE] },
+        {
+          fields: [{ key: 'tags', type: 'repeater', label: 'Tags', softDeleteKey: 'length' } as FieldDefinition],
+          model: { tags: ['a', 'b', 'c'] },
+        },
+      );
+      expect(target.label).toBe('Tags (line 3)');
+    });
+
     it('rowLabel gets the same on-screen position', () => {
       const lines = rows();
       (lines[0] as any).to_delete = true;

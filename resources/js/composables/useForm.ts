@@ -57,6 +57,15 @@ export interface FailedRow {
      * name (`rowLabel`) reads it, so later edits do not rename the error.
      */
     snapshot: Record<string, any>;
+    /**
+     * A shallow copy of every row of the row's array as it was when the
+     * submit failed, in order (one list, shared by the array's failed rows).
+     * It lets the error summary keep the line a row failed on once that row
+     * is gone: which rows above it were hidden (`softDeleteKey`) THEN, not
+     * now. Optional: a failure built by hand may leave it out, and the
+     * current rows are read instead.
+     */
+    siblings?: ReadonlyArray<unknown>;
 }
 
 export interface FormSubmitOptions<TPayload = unknown, TResponse = unknown> {
@@ -286,6 +295,21 @@ function failedRowsFor(
     data: Record<string, any>,
 ): Record<string, FailedRow> | undefined {
     const rows: Record<string, FailedRow> = {};
+    // One shallow copy of each array's rows, shared by its failed rows.
+    const siblingsByArrayPath: Record<string, ReadonlyArray<unknown>> = {};
+    const siblingsOf = (arrayPath: string): ReadonlyArray<unknown> | undefined => {
+        if (siblingsByArrayPath[arrayPath] === undefined) {
+            const array = toRaw(getByPath(data, arrayPath));
+            if (!Array.isArray(array)) return undefined;
+            siblingsByArrayPath[arrayPath] = array.map((sibling) => {
+                const rawSibling = toRaw(sibling);
+                return rawSibling !== null && typeof rawSibling === "object"
+                    ? { ...rawSibling }
+                    : rawSibling;
+            });
+        }
+        return siblingsByArrayPath[arrayPath];
+    };
     for (const errorKey of Object.keys(errors)) {
         const segments = errorKey.split(".");
         const firstRowSegment = segments.findIndex(
@@ -296,7 +320,12 @@ function failedRowsFor(
         if (rows[rowPath] !== undefined) continue;
         const row = toRaw(getByPath(data, rowPath));
         if (row === null || typeof row !== "object") continue;
-        rows[rowPath] = markRaw({ row, snapshot: snapshotRow(row) });
+        const siblings = siblingsOf(segments.slice(0, firstRowSegment).join("."));
+        rows[rowPath] = markRaw({
+            row,
+            snapshot: snapshotRow(row),
+            ...(siblings !== undefined ? { siblings } : {}),
+        });
     }
     return Object.keys(rows).length > 0 ? rows : undefined;
 }

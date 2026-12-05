@@ -7,14 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **`rowLabel(row, index)` receives the row's position on screen**, where
+  before it received its array index. The two differ only for a repeater
+  with `softDeleteKey` that has a soft-deleted row above. If your
+  `rowLabel` reads `model.lines[index]`, read the `row` argument instead
+  (#232).
+
 ### Fixed
 
 - **The error summary's "(line N)" counts only the rows on screen.** For a
   repeater with `softDeleteKey`, rows flagged deleted stay in the data but
   are not shown; they were still counted, so after one was removed the line
-  numbers no longer matched what the user saw. `rowLabel(row, index)`
-  receives the same on-screen position, where before it received the array
-  index (the two differ only when a row above is soft-deleted) (#232).
+  numbers no longer matched what the user saw. A row removed after it
+  failed keeps the line it failed on (#232).
 
 ## [0.51.0] - 2026-12-04
 

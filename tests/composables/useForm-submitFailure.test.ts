@@ -224,4 +224,27 @@ describe('useForm submitFailure.failedRows (0.47.2 review)', () => {
     expect(Object.keys(failedRows).sort()).toEqual(['lines.0', 'lines.1']);
     expect(failedRows['lines.1'].snapshot).toEqual({ price: '1', options: [{ name: '' }] });
   });
+
+  it('records the array\u2019s rows as they were, so a later flag does not rewrite them (#232)', async () => {
+    stubResponses(invalid({ 'lines.2.price': ['Bad price.'], 'lines.1.price': ['Bad price.'] }));
+    const form = useForm({
+      lines: [
+        { id: 1, price: '1', to_delete: true },
+        { id: 2, price: '' },
+        { id: 3, price: '' },
+      ] as any[],
+    });
+
+    await form.post('/api/things').catch(() => {});
+    form.data.lines[1].to_delete = true;
+
+    const failedRows = form.submitFailure?.failedRows ?? {};
+    expect(failedRows['lines.2'].siblings).toEqual([
+      { id: 1, price: '1', to_delete: true },
+      { id: 2, price: '' },
+      { id: 3, price: '' },
+    ]);
+    // One list per array, shared by its failed rows.
+    expect(failedRows['lines.1'].siblings).toBe(failedRows['lines.2'].siblings);
+  });
 });
