@@ -211,14 +211,17 @@ The rules:
   literal is always widened, `as` or not (`'x' as 'x'` is `string`).
 - An enum member is a single literal too: `default: Colour.Red` is `string`
   (`number` for a numeric enum). Write `default: Colour.Red as Colour`.
-- A repeater with inline `fields` types its rows from them, even when
-  `default` seeds some rows.
+- A repeater with inline `fields` types its rows from them, even when an
+  inline `default: [{ ... }]` seeds some rows. A typed default
+  (`[] as Line[]`) is kept as written.
 - In any other inline array, strings, numbers and booleans widen
   (`['admin']` is `string[]`), but objects are not worked out: an inline
-  array holding an object (or `null`) is `any[]`. Type it yourself:
+  array holding an object (or `null`) is `any[]`, unless the element's type
+  is a union, which is kept. Type it yourself:
   `default: [{ id: 1, label: 'One' }] as Option[]`.
 - A default that may be `undefined` (`default: props.product?.name`) is
-  typed without it: the field starts from its type's default then.
+  typed without it: the field starts from its type's default then, so
+  write `''` or `null` to clear it, not `undefined`.
 - For a nullable column, give the field `default: null`; a text field with
   no default is `string` and will not take `null`.
 - A key used by two fields (the same field on two tabs) has the union of

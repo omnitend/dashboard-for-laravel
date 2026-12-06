@@ -49,7 +49,8 @@ type EmptyBrand = '' & { readonly brand: 'Empty' };
 type Flag = true & { readonly brand: 'Flag' };
 declare const existing: { name: string; price: number; supplier_id: number } | undefined;
 declare const untyped: any;
-// A field typed elsewhere with an OPTIONAL default keeps `| undefined`.
+// A field typed elsewhere with an OPTIONAL default: `undefined` is dropped
+// and the type default added (`any` for a select).
 declare const declaredSelect: { key: 'declared'; type: 'select'; default?: string };
 
 const { form } = defineForm([
