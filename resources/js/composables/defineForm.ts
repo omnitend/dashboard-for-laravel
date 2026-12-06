@@ -48,16 +48,24 @@ export type InferFormData<TFields extends readonly FormFieldDefinition[]> = {
  * - a single literal: its primitive (`"" → string`, `0 → number`,
  *   `false → boolean`);
  * - a readonly TUPLE (only inline `const` inference produces one): an array
- *   of its widened elements; the type's own default when it is empty; and
- *   for a repeater with a `fields` tuple, rows typed from those sub-fields
- *   (new rows are added from `fields`, whatever the seed rows held);
+ *   of its widened elements; when empty, the type's own default if that is
+ *   an array, else `any[]`; and for a repeater with a `fields` tuple, rows
+ *   typed from those sub-fields (new rows are added from `fields`, whatever
+ *   the seed rows held);
+ * - a union that includes `undefined` (`default: props.row?.name`) loses
+ *   it and gains the type default, which is what the runtime seeds then;
  * - anything else is a type the consumer WROTE (`[] as Line[]`, `[] as
  *   readonly Line[]`, `null as string | null`, `"draft" as Status`, a
- *   branded string, an enum member, `any`) and is kept.
+ *   branded primitive, a template pattern, `any`) and is kept.
  *
  * A union is never widened: `const` inference gives a single literal, so a
- * union was asserted (or is `boolean`, which is already wide). That holds
- * inside an inline tuple's elements and their members too.
+ * union was asserted (or is `boolean`, which is already wide).
+ *
+ * Inside an inline tuple (`WidenConst`) only primitives and nested inline
+ * arrays are worked out. An OBJECT element is `any`: an object written
+ * inline cannot be told from one declared elsewhere (three review rounds
+ * of heuristics each lost a declared type), and `any` never fails a
+ * consumer's build. Typed rows are a repeater's `fields`, or `as Row[]`.
  */
 type FieldDataType<TField> = TField extends unknown // each member of a union field
     ? "default" extends keyof TField
@@ -73,12 +81,14 @@ type DefaultDataType<TField, TDefault> =
           : [TDefault] extends [null]
             ? TypeDefault<TField> | null
             : IsUnion<TDefault> extends true
-              ? TDefault
+              ? undefined extends TDefault
+                  ? Exclude<TDefault, undefined> | TypeDefault<TField>
+                  : TDefault
               : TDefault extends readonly unknown[]
                 ? IsInlineTuple<TDefault> extends true
                     ? InlineTupleDataType<TField, TDefault>
                     : TDefault
-                : [TDefault] extends [""]
+                : IsExact<TDefault, ""> extends true
                   ? // An empty string on a kind whose values the field does
                     // not determine (a select's "nothing chosen") is no
                     // evidence that it holds strings: `supplier_id: ""`.
@@ -153,7 +163,10 @@ type TypeDefaultOf<TField, TType> = TType extends "checkbox" | "switch"
 
 type ArrayOr<TValue> = TValue extends unknown[] ? TValue : any[];
 
-type IsUnion<TValue, TWhole = TValue> = TValue extends unknown
+/** `boolean` from the raw test means SOME member is not the whole (a union
+ *  whose members overlap, `A | (A & B)`), which is still a union. */
+type IsUnion<TValue> = true extends IsUnionMember<TValue> ? true : false;
+type IsUnionMember<TValue, TWhole = TValue> = TValue extends unknown
     ? [TWhole] extends [TValue]
         ? false
         : true
@@ -184,45 +197,33 @@ type WidenLiteral<TValue> = TValue extends string
               : TValue
           : TValue
       : TValue extends boolean
-        ? boolean
+        ? IsExact<keyof TValue, keyof boolean> extends true
+            ? boolean
+            : TValue
         : TValue extends bigint
           ? IsExact<keyof TValue, keyof bigint> extends true
               ? bigint
               : TValue
           : TValue;
 
-/** One element or member inside an inline tuple, where everything written
- *  inline was `const`-inferred: nested tuples to arrays, object members to
- *  writable primitives. Kept as written: a union (asserted); an object that
- *  is not read-only through and through (an inline literal always is, so
- *  this one was declared elsewhere: `[item]`, a class instance). A bare
- *  `null`/`undefined` member says nothing about what the member holds, so
- *  it is `any` (`[{ product_id: null }]` must accept an id), as is the
- *  element of a nested empty array. */
+/** One element inside an inline tuple: a primitive to its wide type, a
+ *  nested inline array likewise, a union or a declared array kept, and
+ *  everything else (`null`, objects) `any`. See the note above
+ *  `FieldDataType` for why objects are not worked out. */
 type WidenConst<TValue> =
     IsAny<TValue> extends true
         ? any
         : IsUnion<TValue> extends true
           ? TValue
-          : [TValue] extends [null | undefined]
-            ? any
-            : TValue extends string | number | boolean | bigint
-              ? WidenLiteral<TValue>
-              : TValue extends readonly unknown[]
-                ? IsInlineTuple<TValue> extends true
-                    ? TValue extends readonly []
-                        ? any[]
-                        : Array<{ [Index in keyof TValue]: WidenConst<TValue[Index]> }[number]>
-                    : TValue
-                : TValue extends (...args: any[]) => unknown
-                  ? TValue
-                  : TValue extends object
-                    ? IsExact<TValue, Readonly<TValue>> extends true
-                        ? keyof TValue extends never
-                            ? TValue
-                            : { -readonly [K in keyof TValue]: WidenConst<TValue[K]> }
-                        : TValue
-                    : TValue;
+          : TValue extends string | number | boolean | bigint
+            ? WidenLiteral<TValue>
+            : TValue extends readonly unknown[]
+              ? IsInlineTuple<TValue> extends true
+                  ? TValue extends readonly []
+                      ? any[]
+                      : Array<{ [Index in keyof TValue]: WidenConst<TValue[Index]> }[number]>
+                  : TValue
+              : any;
 
 /**
  * One field with every key `FormFieldDefinition` does not declare typed as

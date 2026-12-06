@@ -213,10 +213,14 @@ The rules:
   (`number` for a numeric enum). Write `default: Colour.Red as Colour`.
 - A repeater with inline `fields` types its rows from them, even when
   `default` seeds some rows.
-- Inside any other inline array, objects written inline are widened member
-  by member; a `null` member is `any`, and so is an array holding one
-  (`[null, 1]` is `any[]`). A variable or class instance placed in the array
-  keeps its declared type.
+- In any other inline array, strings, numbers and booleans widen
+  (`['admin']` is `string[]`), but objects are not worked out: an inline
+  array holding an object (or `null`) is `any[]`. Type it yourself:
+  `default: [{ id: 1, label: 'One' }] as Option[]`.
+- A default that may be `undefined` (`default: props.product?.name`) is
+  typed without it: the field starts from its type's default then.
+- For a nullable column, give the field `default: null`; a text field with
+  no default is `string` and will not take `null`.
 - A key used by two fields (the same field on two tabs) has the union of
   both fields' types.
 - An inline OBJECT default keeps its literal, read-only type. Write

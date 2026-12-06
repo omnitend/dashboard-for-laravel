@@ -12,8 +12,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `defineForm` types each field's data by the kind of value it holds, not
   the default's literal value. `default: ''` is `string` (it was the type
   `""`, so `form.data.email = 'a@b.c'` failed to compile), `0` is `number`,
-  `false` is `boolean`, and an inline array is an array of its elements'
-  types. A field with no default is typed from its `type` (it was
+  `false` is `boolean`, and an inline array of strings or numbers is
+  `string[]` or `number[]` (one holding objects is `any[]`). A field with no default is typed from its `type` (it was
   `unknown`): `string`, `number`, `boolean`, a repeater's rows from its
   `fields`, and `any` for select, autocomplete, radio, component, image and
   file. `default: null` adds `null` to that, and `''` on one of those `any`
@@ -21,7 +21,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   written with `as` is kept; a single literal widens even with `as`. Types
   only; nothing changes at runtime. Three things may need a touch. A field
   with no default was `unknown`, which accepted any write: a write of
-  another type (`form.data.due = new Date()` on a date field) is now an
+  another type (`form.data.due = new Date()` on a date field, or `null`
+  into a text field: give a nullable field `default: null`) is now an
   error. A cast that only compiled from `unknown` (`form.data.qty as
   number` on a text field) is an error where the types do not overlap. And
   code that relied on a narrowed literal type sees the wider one (#284).

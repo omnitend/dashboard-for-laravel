@@ -742,18 +742,22 @@ falls back to `TypeDefault` (the type-level twin of `defaultValueForType`:
 change them together), `null` adds `| null`. A UNION is never widened and a
 mutable array, or a readonly one of unknown length, is kept: those were
 written with `as`. A repeater with a `fields` tuple takes its rows from
-`fields` even when `default` seeds rows; a bare `null` member inside an
-inline array is `any`; an `any` default stays `any`; the default is read
-through `"default" extends keyof`, so a declared optional `default?:`
-keeps its `| undefined`. `WidenLiteral` widens only a
+`fields` even when `default` seeds rows; an `any` default stays `any`; the
+default is read through `"default" extends keyof`, so a declared optional
+`default?:` is seen (and handled as a union with `undefined`, below).
+`WidenLiteral` widens only a
 concrete literal: `IsLiteralKey` (a literal is a REQUIRED key of
 `Record<T, 1>`, a wide primitive or template pattern an index signature)
 after a `keyof` comparison that keeps branded primitives. An enum member
 is a literal, so it widens. `""` on a kind whose `TypeDefault` is `any`
 (select's "nothing chosen") stays `any`. Inside an inline tuple
-(`WidenConst`) an object is widened only when it is read-only through and
-through, which an inline literal always is; `[item]` or a class instance
-is kept. `FieldDataType` and `TypeDefaultOf` distribute over unions (a
+(`WidenConst`) only primitives and nested inline arrays are worked out; an
+OBJECT element is `any`. Do not bring back deep widening of objects: an
+inline object cannot be told from a declared one, and three review rounds
+of heuristics (all-readonly, mixed-readonly, union guards) each lost a
+declared type. `IsUnion` must stay `true extends …` (overlapping unions
+make the raw test `boolean`). A union with `undefined` (`default:
+props.row?.name`) becomes `Exclude<…, undefined> | TypeDefault`. `FieldDataType` and `TypeDefaultOf` distribute over unions (a
 field union, a `type` union; the whole `FieldType` comes out `any`).
 Top-level inline object defaults are left alone (an asserted interface
 cannot be told from an inline literal). Pinned by
