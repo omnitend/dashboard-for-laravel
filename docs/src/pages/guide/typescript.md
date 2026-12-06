@@ -159,6 +159,56 @@ form.name = 'John'    // ✓ OK
 form.name = 123       // ✗ Error: Type 'number' is not assignable to type 'string'
 ```
 
+### defineForm
+
+`defineForm` types `form.data` from the field list. Each field's data type
+comes from its `default`, or from its `type` when it has none:
+
+```typescript
+const { form } = defineForm([
+  { key: 'email', type: 'email', default: '' },       // string
+  { key: 'remember', type: 'checkbox', default: false }, // boolean
+  { key: 'count', type: 'number', default: 0 },        // number
+  { key: 'nickname', type: 'text' },                   // string (no default)
+  { key: 'due', type: 'date', default: null },         // string | null
+  { key: 'roles', type: 'checkbox-group', default: ['admin'] }, // string[]
+  {
+    key: 'lines',
+    type: 'repeater',                                  // { name: string; qty: number }[]
+    fields: [
+      { key: 'name', type: 'text' },
+      { key: 'qty', type: 'number', default: 1 },
+    ],
+  },
+  { key: 'status', type: 'select', default: 'draft' as Status }, // Status
+  { key: 'supplier_id', type: 'select' },              // any
+])
+
+form.data.email = 'someone@example.com' // ✓ OK
+form.data.count = 'five'                // ✗ Error
+```
+
+The rules:
+
+- A literal default gives its primitive: `''` is `string`, `0` is `number`,
+  `false` is `boolean`. An inline array gives an array of its elements'
+  types.
+- With no default, the type follows what the field starts as: `boolean` for
+  checkbox and switch, `number` for number, currency and percentage, `string`
+  for the text, date and time types, an array of rows (typed from `fields`)
+  for a repeater, `any[]` for checkbox-group and switch-list.
+- `default: null` gives that type or `null`.
+- `select`, `autocomplete`, `radio`, `component`, `image` and `file` are `any`
+  without a typed default, because the field does not say what its values
+  are. Give them one: `default: null as number | null`.
+- A type you write with `as` is kept exactly: a union, an interface array
+  (`[] as Line[]`), a branded string.
+- An inline OBJECT default keeps its literal, read-only type. Write
+  `default: {} as Address`.
+
+A cleared number input can hold `null` or `''` at runtime; type the field
+`default: null as number | null` where that matters.
+
 ## Generic Types
 
 Some utilities use generics for maximum type safety:

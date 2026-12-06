@@ -9,6 +9,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- `defineForm` types each field's data by the kind of value it holds, not
+  the default's literal value. `default: ''` is `string` (it was the type
+  `""`, so `form.data.email = 'a@b.c'` failed to compile), `0` is `number`,
+  `false` is `boolean`, and an inline array is an array of its elements'
+  types. A field with no default is typed from its `type` (it was
+  `unknown`): `string`, `number`, `boolean`, a repeater's rows from its
+  `fields`, and `any` for select, autocomplete, radio, component, image and
+  file. `default: null` adds `null` to that. A type written with `as` is
+  kept. Types only; nothing changes at runtime. Code that cast a field out
+  of `unknown` still compiles; code that relied on a narrowed literal type
+  will see the wider one (#284).
+
 - DXTable with rows passed as `items` (Inertia and client-side modes): a
   busy table keeps its rows. While `busy` (or the deprecated `loading`) is
   true the table stays on screen, dimmed, with its headers, filters and

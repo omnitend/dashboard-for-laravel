@@ -733,6 +733,20 @@ repeater sub-fields at any depth. Three things that are not obvious:
 Pinned by `tests/types/DefineFormUnknownKeys.fixture.ts`. Inference is
 untouched: a literal default is still inferred as its literal type (#284).
 
+### defineForm data types (#284)
+
+`InferFormData` maps each field through `FieldDataType` (defineForm.ts): a
+single-literal default widens to its primitive, a readonly tuple (only inline
+`const` inference makes one) to an array of widened elements, no default
+falls back to `TypeDefault` (the type-level twin of `defaultValueForType`:
+change them together), `null` adds `| null`. A UNION is never widened and a
+mutable array is kept: those were written with `as`. `WidenLiteral` keeps a
+branded string because the `` `${infer T}` `` round trip reproduces only a
+true literal. Inline object defaults are left alone (an asserted interface
+cannot be told from an inline literal). Pinned by
+`tests/types/DefineFormDataTypes.fixture.ts` (29 errors against the old
+inference).
+
 ### DXCurrencyInput decimals (#220)
 
 BFormInput is driven CONTROLLED (#273): `model-value` plus an
