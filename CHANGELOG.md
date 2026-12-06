@@ -9,6 +9,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- `defineForm` types each field's data by the kind of value it holds, not
+  the default's literal value. `default: ''` is `string` (it was the type
+  `""`, so `form.data.email = 'a@b.c'` failed to compile), `0` is `number`,
+  `false` is `boolean`, and an inline array of strings, numbers or
+  booleans is an array of those (one holding objects is `any[]`). A field with no default is typed from its `type` (it was
+  `unknown`): `string`, `number`, `boolean`, a repeater's rows from its
+  `fields`, and `any` for select, autocomplete, radio, component, image and
+  file. `default: null` adds `null` to that, and `''` on one of those `any`
+  kinds stays `any`. A union (apart from its `undefined`), array, branded or template-pattern
+  type written with `as` is kept; a single literal widens even with `as`. Types
+  only; nothing changes at runtime. Three things may need a touch. A field
+  with no default was `unknown`, which accepted any write: a write of
+  another type (`form.data.due = new Date()` on a date field, or `null`
+  into a text field: give a nullable field `default: null`) is now an
+  error. A cast that only compiled from `unknown` (`form.data.qty as
+  number` on a text field) is an error where the types do not overlap. Code
+  that relied on a narrowed literal type sees the wider one. And a default
+  that may be `undefined` (`default: row?.name`, or `undefined as string |
+  undefined`) is typed WITHOUT `undefined`, because the field then starts
+  from its type's default: writing `undefined` into it is an error (write
+  `''` or `null`) (#284).
+
 - DXTable with rows passed as `items` (Inertia and client-side modes): a
   busy table keeps its rows. While `busy` (or the deprecated `loading`) is
   true the table stays on screen, dimmed, with its headers, filters and
