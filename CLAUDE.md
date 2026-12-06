@@ -692,6 +692,39 @@ say to pass a new array). The `component` escape hatch gets no `setField`:
 an undeclared prop would land on the consumer's root as an attribute. Pinned by
 `tests/components/DXForm-SlotModel.test.ts`.
 
+**"(line N)" counts the rows on screen (#232).** For a field with
+`softDeleteKey`, `visiblePositionOf` in `formErrorTargets.ts` subtracts the
+flagged rows above the index (DXRepeater's `isSoftDeleted` test: objects
+only), as the repeater's own row `index` counts. A row still present is
+counted among the LIVE rows; a row that is gone keeps the line it failed
+on, counted among `FailedRow.siblings` (a shallow copy of the array's rows
+that `useForm` takes when the submit fails, one list shared per array), so
+removing a row above afterwards does not renumber it. `rowLabel(row,
+index)` gets that same on-screen position, not the array index; the focus
+key keeps the array index (it is a data path).
+
+### defineForm's unknown-option check (#239)
+
+`defineForm(fields: TFields & KnownFieldKeysOnlyIn<TFields>)`: a key
+`FormFieldDefinition` does not declare is typed `UnknownFieldOption<"key">`,
+so a misspelt option (`attrs` for `inputProps`) errors at that key, on
+repeater sub-fields at any depth. Three things that are not obvious:
+
+- **Tuples only.** A list written inline infers as a tuple under the `const`
+  type parameter and is checked; a list of unknown length (`number extends
+  TFields["length"]`: `FormFieldDefinition[]`, an app's `AppField[]` with
+  keys of its own) and a field with a string index signature pass through.
+  Checking those broke valid consumer code in review.
+- **`UnknownFieldOption` must stay an object type.** `never` or a string
+  literal collapses the whole field to `never` when the misspelt option's
+  value is itself a literal (`as const`), and the error lands on every key.
+- **A generic helper cannot forward its list** (the check is deferred for a
+  type parameter): it casts to `readonly FormFieldDefinition[]` and declares
+  its return type with the exported `InferFormData`.
+
+Pinned by `tests/types/DefineFormUnknownKeys.fixture.ts`. Inference is
+untouched: a literal default is still inferred as its literal type (#284).
+
 ### DXCurrencyInput decimals (#220)
 
 BFormInput is driven CONTROLLED (#273): `model-value` plus an
