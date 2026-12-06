@@ -135,6 +135,61 @@ describe.each(modes)('DXTable busy refresh with $name rows', ({ extraProps }) =>
     expect(screen.container.querySelector('thead input')).toBe(filterInput);
   });
 
+  it('announces a refresh that keeps its rows', async () => {
+    const screen = render(DXTable, {
+      props: {
+        items: customerData,
+        fields: customerFields,
+        busy: false,
+        loadingText: 'Loading customers...',
+        ...extraProps,
+      },
+    });
+    await expect.element(screen.getByText(customerData[0].name)).toBeVisible();
+    // The live region is in the page BEFORE it has anything to say.
+    const status = screen.container.querySelector('.dx-table-busy-status[role="status"]')!;
+    expect(status).not.toBeNull();
+    expect(status.textContent).toBe('');
+
+    await screen.rerender({ busy: true });
+    await nextFrame();
+    expect(screen.container.querySelector('.dx-table-busy-status')).toBe(status);
+    expect(status.textContent).toBe('Loading customers...');
+
+    await screen.rerender({ busy: false });
+    await nextFrame();
+    expect(status.textContent).toBe('');
+  });
+
+  it('keeps the rows when the consumer has a table-busy slot', async () => {
+    // bvn renders that slot INSTEAD of the rows; it is a provider-mode slot.
+    const screen = render(DXTable, {
+      props: { items: customerData, fields: customerFields, busy: false, ...extraProps },
+      slots: { 'table-busy': 'Consumer busy row' },
+    });
+    await expect.element(screen.getByText(customerData[0].name)).toBeVisible();
+
+    await screen.rerender({ busy: true });
+    await nextFrame();
+    expect(screen.container.querySelector('table')!.getAttribute('aria-busy')).toBe('true');
+    expect(screen.container.querySelectorAll('tbody tr').length).toBe(customerData.length);
+    expect(screen.container.textContent).not.toContain('Consumer busy row');
+  });
+
+  it('shows the loader under the headers when a table mounted idle and empty goes busy', async () => {
+    // The "start idle, fetch in onMounted" page: the table has been shown,
+    // so this is a refresh, not a first load.
+    const screen = render(DXTable, {
+      props: { items: [], fields: customerFields, busy: false, ...extraProps },
+    });
+    await expect.element(screen.getByText(/No .* found/)).toBeVisible();
+
+    await screen.rerender({ busy: true });
+    await expect.element(screen.getByText('Loading...')).toBeVisible();
+    expect(screen.container.querySelectorAll('thead th').length).toBe(customerFields.length);
+    expect(screen.container.querySelectorAll('.dx-loading').length).toBe(1);
+  });
+
   it('replaces the table with the loader on a first load', async () => {
     // Unchanged: busy from the start, with nothing to show yet.
     const screen = render(DXTable, {
@@ -190,12 +245,13 @@ describe('DXTable busy refresh, built styles', () => {
     expect(getComputedStyle(table).transitionProperty).toContain('opacity');
     expect(parseFloat(getComputedStyle(table).transitionDuration)).toBeGreaterThan(0);
 
+    // A fade, not a switch: the browser reports a transition starting. (Not
+    // a part-way opacity read, which a slow frame on CI could miss.)
+    const transitionStarted = new Promise<string>((resolve) => {
+      table.addEventListener('transitionrun', (event) => resolve(event.propertyName), { once: true });
+    });
     await screen.rerender({ busy: true });
-    // A fade, not a switch: part-way a frame or two in, settled afterwards.
-    await nextFrame();
-    await nextFrame();
-    const partWay = Number(getComputedStyle(table).opacity);
-    expect(partWay).toBeGreaterThan(0.55);
+    expect(await transitionStarted).toBe('opacity');
     await expect.poll(() => Number(getComputedStyle(table).opacity)).toBe(0.55);
 
     await screen.rerender({ busy: false });

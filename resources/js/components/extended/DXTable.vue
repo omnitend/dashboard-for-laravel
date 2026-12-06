@@ -249,6 +249,16 @@
                          text. -->
                     <DXLoading v-if="showsEmptyRefreshLoader" :text="loadingText" />
 
+                    <!-- Rows kept through a refresh: no loader renders, and
+                         screen readers do not announce `aria-busy`, so the
+                         loading text goes in a live region that is already in
+                         the page (one inserted with its text can go unsaid). -->
+                    <div
+                        v-if="!isProviderMode"
+                        class="visually-hidden dx-table-busy-status"
+                        role="status"
+                    >{{ isBusyWithRows ? loadingText : '' }}</div>
+
                     <!-- Pagination + per-page footer, rendered ONCE for all three
                          data modes (#123). `activePagination` picks the mode's
                          PaginationData; `handleActivePageChange` routes the page
@@ -1074,6 +1084,7 @@ const isBusyWithoutRows = computed(() => {
     const renderedItems = tableModeBindings.value.items;
     return !Array.isArray(renderedItems) || renderedItems.length === 0;
 });
+const isBusyWithRows = computed(() => !isProviderMode.value && effectiveBusy.value && !isBusyWithoutRows.value);
 const showsFirstLoadLoader = computed(() => isBusyWithoutRows.value && !hasSettled.value);
 const showsEmptyRefreshLoader = computed(() => isBusyWithoutRows.value && hasSettled.value);
 
@@ -2465,9 +2476,15 @@ const isTableSlot = (name: string) =>
  *
  * It also has to EXCLUDE the slots DXTable renders itself: declaring `#thead-top`
  * or `#thead-sub` here would override the composed header/filter slots.
+ *
+ * `table-busy` is forwarded in provider mode only. bvn renders that slot
+ * INSTEAD of the rows while busy, which is the opposite of what a busy items
+ * or client-side table does here (it keeps its rows, #211); those modes never
+ * rendered the slot before either (the loader replaced the table).
  */
 const forwardableSlotNames = (slots: Record<string, unknown>): string[] =>
-    Object.keys(slots).filter((name) => name !== 'thead-sub' && isTableSlot(name));
+    Object.keys(slots).filter((name) =>
+        name !== 'thead-sub' && isTableSlot(name) && (name !== 'table-busy' || isProviderMode.value));
 
 const tableSlotSignature = (slots: Record<string, unknown>): string => {
     // DXTable's OWN dotted-cell slots count too (#121). bvn captures its cell

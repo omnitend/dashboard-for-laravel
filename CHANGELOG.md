@@ -17,8 +17,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   jumped and a filter being typed in lost focus. The loader still replaces
   the table on a first load (busy with no rows, before the table has been
   shown). A later refresh that has no rows keeps the headers and filters
-  and shows the loader beneath them. A `table-busy` slot now renders in
-  these modes too (#211).
+  and shows the loader beneath them. The loading text is announced
+  through a visually hidden status region while rows are kept. A page
+  that mounts the table idle and empty and then sets `busy` now gets the
+  headers with the loader beneath, not the loader alone. `table-busy`
+  stays a provider-mode slot: bvn renders it in place of the rows (#211).
 - A busy DXTable fades to and from its dimmed state over 0.2s (all data
   modes, `api-url` included) instead of switching, so a quick refresh does
   not blink. No fade under `prefers-reduced-motion`.

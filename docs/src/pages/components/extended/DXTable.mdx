@@ -215,7 +215,7 @@ Every slot the **underlying table** supports is forwarded with its scope:
   { name: 'row-expansion', props: 'item, index, fields', description: 'Detail content rendered under an expanded row (pair with v-model:expanded-items)' },
   { name: 'top-row / bottom-row', props: 'fields', description: 'An extra row pinned above / below the data rows' },
   { name: 'thead-sub', props: 'items, fields, field', description: 'Content for each column beneath its filter in the below-header row' },
-  { name: 'table-caption / table-colgroup / table-busy', props: '-', description: 'Caption, colgroup and busy-state slots' },
+  { name: 'table-caption / table-colgroup / table-busy', props: '-', description: 'Caption, colgroup and busy-state slots. `table-busy` applies with `api-url`/`provider` only, where it replaces the rows while busy' },
 ]} />
 
 Column filters appear beneath the column headers. `thead-sub` is composed
