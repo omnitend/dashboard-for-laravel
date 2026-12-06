@@ -35,7 +35,10 @@
                         {{ error || apiError }}
                     </div>
 
-                    <DXLoading v-if="effectiveBusy && !isProviderMode" :text="loadingText" />
+                    <!-- The loader stands in for the table only on a first load
+                         (`showsFirstLoadLoader`). On a refresh the table stays:
+                         see `hasSettled` (#211). -->
+                    <DXLoading v-if="showsFirstLoadLoader" :text="loadingText" />
 
                     <!-- One table for all three data modes. The modes differ only
                          in a few bound props, supplied by `tableModeBindings`, so
@@ -240,15 +243,31 @@
                         </template>
                     </DTable>
 
+                    <!-- A refresh with no rows to keep (a filter that matched
+                         nothing is being changed): the headers and filters
+                         stay, and the loader takes the place of the empty
+                         text. -->
+                    <DXLoading v-if="showsEmptyRefreshLoader" :text="loadingText" />
+
+                    <!-- Rows kept through a refresh: no loader renders, and
+                         screen readers do not announce `aria-busy`, so the
+                         loading text goes in a live region that is already in
+                         the page (one inserted with its text can go unsaid). -->
+                    <div
+                        v-if="!isProviderMode"
+                        class="visually-hidden dx-table-busy-status"
+                        role="status"
+                    >{{ isBusyWithRows ? loadingText : '' }}</div>
+
                     <!-- Pagination + per-page footer, rendered ONCE for all three
                          data modes (#123). `activePagination` picks the mode's
                          PaginationData; `handleActivePageChange` routes the page
                          event to the right per-mode handler. Previously three
                          byte-identical copies, one per mode. -->
-                    <!-- Not while the loader shows: the count would read "0 items"
-                         before the rows have arrived. -->
+                    <!-- Not while the first-load loader shows: the count would
+                         read "0 items" before the rows have arrived. -->
                     <DXTablePagination
-                        v-if="activePagination && !(effectiveBusy && !isProviderMode)"
+                        v-if="activePagination && !showsFirstLoadLoader"
                         :pagination="activePagination"
                         :per-page="effectivePerPage"
                         :per-page-options="perPageOptions"
@@ -1043,6 +1062,31 @@ if (
 // deprecated `loading`; these modes used to read only `loading`, so a page
 // passing `:busy` showed the empty text while its rows were still loading.
 const effectiveBusy = computed(() => isProviderMode.value ? props.busy : props.busy || props.loading);
+
+/*
+ * Busy in items/client-side/Inertia modes (#211). The loader replaces the
+ * table only on a FIRST load: busy, no rows, and the table has never been
+ * shown idle. After that a busy table stays mounted (bvn dims it through
+ * `aria-busy`, as in provider mode), so the rows, the headers and the filter
+ * inputs (and the focus in one being typed in) survive a refresh, and the
+ * height holds. `hasSettled` only ever goes true. It is needed because "no
+ * rows" alone cannot tell a first load from a refresh of a filter that
+ * matched nothing, where replacing the table would unmount the filter the
+ * user is editing.
+ */
+const hasSettled = ref(false);
+watch(effectiveBusy, (isBusy) => {
+    if (!isBusy) hasSettled.value = true;
+}, { immediate: true });
+
+const isBusyWithoutRows = computed(() => {
+    if (isProviderMode.value || !effectiveBusy.value) return false;
+    const renderedItems = tableModeBindings.value.items;
+    return !Array.isArray(renderedItems) || renderedItems.length === 0;
+});
+const isBusyWithRows = computed(() => !isProviderMode.value && effectiveBusy.value && !isBusyWithoutRows.value);
+const showsFirstLoadLoader = computed(() => isBusyWithoutRows.value && !hasSettled.value);
+const showsEmptyRefreshLoader = computed(() => isBusyWithoutRows.value && hasSettled.value);
 
 /*
  * `perPage`, `sortBy` and `filters` are dual-purpose: with a `v-model` they are
@@ -2432,9 +2476,15 @@ const isTableSlot = (name: string) =>
  *
  * It also has to EXCLUDE the slots DXTable renders itself: declaring `#thead-top`
  * or `#thead-sub` here would override the composed header/filter slots.
+ *
+ * `table-busy` is forwarded in provider mode only. bvn renders that slot
+ * INSTEAD of the rows while busy, which is the opposite of what a busy items
+ * or client-side table does here (it keeps its rows, #211); those modes never
+ * rendered the slot before either (the loader replaced the table).
  */
 const forwardableSlotNames = (slots: Record<string, unknown>): string[] =>
-    Object.keys(slots).filter((name) => name !== 'thead-sub' && isTableSlot(name));
+    Object.keys(slots).filter((name) =>
+        name !== 'thead-sub' && isTableSlot(name) && (name !== 'table-busy' || isProviderMode.value));
 
 const tableSlotSignature = (slots: Record<string, unknown>): string => {
     // DXTable's OWN dotted-cell slots count too (#121). bvn captures its cell

@@ -132,7 +132,7 @@ shows there too, with no toast. See
   { name: 'filters', type: 'Record<string, string>', required: 'No', default: '{}', description: 'Filter values. With v-model, controlled by you; without one, the INITIAL filters and the user can change them' },
   { name: 'filterValues', type: 'Record<string, string[]>', required: 'No', default: '-', description: 'Dynamic filter options from server' },
   { name: 'inertiaUrl', type: 'string', required: 'No', default: '-', description: 'Inertia route URL (enables auto-navigation)' },
-  { name: 'busy', type: 'boolean', required: 'No', default: 'false', description: 'Loading/busy state (v-model support, API mode)' },
+  { name: 'busy', type: 'boolean', required: 'No', default: 'false', description: 'Loading/busy state (v-model in API mode). With rows passed as items, a first load shows the loader in place of the table; after that a busy table keeps its rows, dimmed' },
   { name: 'loading', type: 'boolean', required: 'No', default: 'false', description: 'Loading state (Inertia mode, deprecated - use busy)' },
   { name: 'loadingText', type: 'string', required: 'No', default: 'Loading...', description: 'Loading text' },
   { name: 'error', type: 'string | null', required: 'No', default: 'null', description: 'Error message' },
@@ -215,7 +215,7 @@ Every slot the **underlying table** supports is forwarded with its scope:
   { name: 'row-expansion', props: 'item, index, fields', description: 'Detail content rendered under an expanded row (pair with v-model:expanded-items)' },
   { name: 'top-row / bottom-row', props: 'fields', description: 'An extra row pinned above / below the data rows' },
   { name: 'thead-sub', props: 'items, fields, field', description: 'Content for each column beneath its filter in the below-header row' },
-  { name: 'table-caption / table-colgroup / table-busy', props: '-', description: 'Caption, colgroup and busy-state slots' },
+  { name: 'table-caption / table-colgroup / table-busy', props: '-', description: 'Caption, colgroup and busy-state slots. `table-busy` applies with `api-url`/`provider` only, where it replaces the rows while busy' },
 ]} />
 
 Column filters appear beneath the column headers. `thead-sub` is composed
@@ -951,7 +951,7 @@ const fields = [
 - Pass data via `:items` and `:pagination` props (from Inertia page props)
 - Use `inertia-url` instead of `api-url`
 - URL updates when sorting/filtering/paginating
-- Uses `:loading` prop instead of `v-model:busy`
+- Takes `:busy` as a plain prop (no `v-model`): while it is true the rows stay on screen, dimmed, and only a first load with no rows shows the loader in place of the table
 
 ### Custom Event Handlers (No Auto-Navigation)
 
