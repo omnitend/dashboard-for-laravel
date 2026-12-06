@@ -25,6 +25,24 @@ enum Colour {
     Red = 'red',
     Blue = 'blue',
 }
+enum Level {
+    Low,
+    High,
+}
+type Id = number & { readonly brand: 'Id' };
+type Path = `id_${string}`;
+declare const declaredItem: { readonly kind: 'goods'; price: number };
+class Money {
+    private readonly pence = 0;
+    add(): number {
+        return this.pence;
+    }
+}
+declare const mixedType: 'text' | 'number';
+declare const unionField:
+    | { key: 'either'; type: 'text'; default: 5 }
+    | { key: 'either'; type: 'text' };
+declare const optionalTuple: readonly [string, number?];
 declare const untyped: any;
 // A field typed elsewhere with an OPTIONAL default keeps `| undefined`.
 declare const declaredSelect: { key: 'declared'; type: 'select'; default?: string };
@@ -95,6 +113,26 @@ const { form } = defineForm([
         ],
     },
     declaredSelect,
+    // ——— round 2: what the consumer typed is kept
+    { key: 'id', type: 'number', default: 1 as Id },
+    { key: 'path', type: 'text', default: 'id_1' as Path },
+    { key: 'declaredRows', type: 'component', default: [declaredItem] },
+    { key: 'amounts', type: 'component', default: [new Money()] },
+    { key: 'maybe', type: 'component', default: [{ value: null as null | undefined }] },
+    { key: 'optional', type: 'component', default: optionalTuple },
+    { key: 'address', type: 'component', default: { city: 'Leeds' } },
+    // ——— and what was inferred is usable
+    { key: 'nested', type: 'component', default: [{ values: [] }] },
+    { key: 'level', type: 'select', default: Level.Low },
+    { key: 'colourMember', type: 'select', default: Colour.Red },
+    { key: 'unchosen', type: 'select', default: '' },
+    { key: 'chosen', type: 'select', default: 'UK' },
+    { key: 'blank', type: 'radio', default: '' },
+    { key: 'mixed', type: mixedType },
+    unionField,
+    // ——— a key repeated (the same field on two tabs) is the union of both
+    { key: 'twice', type: 'number', default: 0 },
+    { key: 'twice', type: 'text' },
 ]);
 
 export type Checks = [
@@ -134,6 +172,22 @@ export type Checks = [
     >,
     Expect<Equal<typeof form.data.seededRows, Array<{ name: string; qty: number }>>>,
     Expect<Equal<typeof form.data.declared, string | undefined>>,
+    Expect<Equal<typeof form.data.id, Id>>,
+    Expect<Equal<typeof form.data.path, Path>>,
+    Expect<Equal<typeof form.data.declaredRows, Array<typeof declaredItem>>>,
+    Expect<Equal<typeof form.data.amounts, Money[]>>,
+    Expect<Equal<typeof form.data.maybe, Array<{ value: null | undefined }>>>,
+    Expect<Equal<typeof form.data.optional, readonly [string, number?]>>,
+    Expect<Equal<typeof form.data.address, { readonly city: 'Leeds' }>>,
+    Expect<Equal<typeof form.data.nested, Array<{ values: any[] }>>>,
+    Expect<Equal<typeof form.data.level, number>>,
+    Expect<Equal<typeof form.data.colourMember, string>>,
+    Expect<Equal<typeof form.data.unchosen, any>>,
+    Expect<Equal<typeof form.data.chosen, string>>,
+    Expect<Equal<typeof form.data.blank, any>>,
+    Expect<Equal<typeof form.data.mixed, string | number>>,
+    Expect<Equal<typeof form.data.either, string | number>>,
+    Expect<Equal<typeof form.data.twice, string | number>>,
 ];
 
 // ——— the writes the issue reported now compile
@@ -147,6 +201,8 @@ form.data.due = null;
 form.data.seeded[0].product_id = 5;
 form.data.seededRows.push({ name: 'Second', qty: 2 });
 form.data.colour = Colour.Blue;
+form.data.nested[0].values.push('later');
+form.data.unchosen = 5;
 
 // ——— and a wrong write is still an error
 // @ts-expect-error a string field does not take a number
@@ -157,6 +213,12 @@ form.data.remember = 'yes';
 form.data.count = 'five';
 // @ts-expect-error an asserted union is not widened
 form.data.status = 'archived';
+// @ts-expect-error a readonly array written with `as` stays readonly
+form.data.frozen.push('draft');
+// @ts-expect-error an asserted union inside a seed row is not widened
+form.data.seeded[0].kind = 'other';
+// @ts-expect-error a branded number does not take a plain one
+form.data.id = 2;
 // @ts-expect-error a row needs the sub-fields' types
 form.data.rows.push({ name: 1, qty: 2 });
 

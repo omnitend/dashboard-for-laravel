@@ -165,6 +165,8 @@ form.name = 123       // ✗ Error: Type 'number' is not assignable to type 'str
 comes from its `default`, or from its `type` when it has none:
 
 ```typescript
+type Status = 'draft' | 'sent'
+
 const { form } = defineForm([
   { key: 'email', type: 'email', default: '' },       // string
   { key: 'remember', type: 'checkbox', default: false }, // boolean
@@ -199,15 +201,24 @@ The rules:
   for a repeater, `any[]` for checkbox-group and switch-list.
 - `default: null` gives that type or `null`.
 - `select`, `autocomplete`, `radio`, `component`, `image` and `file` are `any`
-  without a typed default, because the field does not say what its values
-  are. Give them one: `default: null as number | null`.
+  with no default, `default: null` or `default: ''`, because the field does
+  not say what its values are. Give them a typed default:
+  `default: null as number | null`. Any other literal types them as usual
+  (`default: 'UK'` is `string`).
 - A type you write with `as` is kept: a union (`'draft' as Status`), an
   interface array (`[] as Line[]`, `[] as readonly Line[]`), a branded
-  string. A single literal is always widened, `as` or not.
-- An enum member needs its enum: `default: Colour.Red as Colour`.
+  string or number, a template pattern (`` `id_${string}` ``). A single
+  literal is always widened, `as` or not (`'x' as 'x'` is `string`).
+- An enum member is a single literal too: `default: Colour.Red` is `string`
+  (`number` for a numeric enum). Write `default: Colour.Red as Colour`.
 - A repeater with inline `fields` types its rows from them, even when
-  `default` seeds some rows. Inside any other inline array, a `null` member
-  is `any`.
+  `default` seeds some rows.
+- Inside any other inline array, objects written inline are widened member
+  by member; a `null` member is `any`, and so is an array holding one
+  (`[null, 1]` is `any[]`). A variable or class instance placed in the array
+  keeps its declared type.
+- A key used by two fields (the same field on two tabs) has the union of
+  both fields' types.
 - An inline OBJECT default keeps its literal, read-only type. Write
   `default: {} as Address`.
 

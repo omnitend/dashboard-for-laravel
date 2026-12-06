@@ -59,9 +59,11 @@ export type InferFormData<TFields extends readonly FormFieldDefinition[]> = {
  * union was asserted (or is `boolean`, which is already wide). That holds
  * inside an inline tuple's elements and their members too.
  */
-type FieldDataType<TField> = "default" extends keyof TField
-    ? DefaultDataType<TField, TField["default"]>
-    : TypeDefault<TField>;
+type FieldDataType<TField> = TField extends unknown // each member of a union field
+    ? "default" extends keyof TField
+        ? DefaultDataType<TField, TField["default"]>
+        : TypeDefault<TField>
+    : never;
 
 type DefaultDataType<TField, TDefault> =
     IsAny<TDefault> extends true
@@ -76,7 +78,14 @@ type DefaultDataType<TField, TDefault> =
                 ? IsInlineTuple<TDefault> extends true
                     ? InlineTupleDataType<TField, TDefault>
                     : TDefault
-                : WidenLiteral<TDefault>;
+                : [TDefault] extends [""]
+                  ? // An empty string on a kind whose values the field does
+                    // not determine (a select's "nothing chosen") is no
+                    // evidence that it holds strings: `supplier_id: ""`.
+                    IsAny<TypeDefault<TField>> extends true
+                      ? any
+                      : string
+                  : WidenLiteral<TDefault>;
 
 /** Readonly AND of known length: what `const` inference makes of `[...]`.
  *  `[] as readonly Line[]` has an unknown length and `[] as Line[]` is
@@ -85,7 +94,10 @@ type IsInlineTuple<TValue extends readonly unknown[]> = TValue extends unknown[]
     ? false
     : number extends TValue["length"]
       ? false
-      : true;
+      : // `readonly [string, number?]` has length `1 | 2`: declared, not inline.
+        IsUnion<TValue["length"]> extends true
+        ? false
+        : true;
 
 type InlineTupleDataType<TField, TTuple extends readonly unknown[]> = TField extends {
     type: "repeater";
@@ -109,31 +121,35 @@ type IsAny<TValue> = 0 extends 1 & TValue ? true : false;
  *  upload) are `any`: the runtime seed (`""` or `null`) says nothing about
  *  what they hold. Keep in step with `defaultValueForType`. */
 type TypeDefault<TField> = TField extends { type: infer TType }
-    ? [TType] extends ["checkbox" | "switch"]
-        ? boolean
-        : [TType] extends ["number" | "currency" | "percentage"]
-          ? number
-          : [TType] extends ["repeater"]
-            ? TField extends { fields: infer TSubFields extends readonly FormFieldDefinition[] }
-                ? Array<InferFormData<TSubFields>>
-                : Array<Record<string, any>>
-            : [TType] extends ["checkbox-group" | "switch-list"]
-              ? any[]
-              : [TType] extends [
-                      | "text"
-                      | "email"
-                      | "password"
-                      | "url"
-                      | "tel"
-                      | "date"
-                      | "datetime-local"
-                      | "datetime"
-                      | "time"
-                      | "textarea",
-                  ]
-                ? string
-                : any
+    ? TypeDefaultOf<TField, TType>
     : any;
+
+/** Distributes over a union `type` (`"text" | "number"` is `string |
+ *  number`); the whole `FieldType` union comes out `any`, as any member
+ *  that is `any` absorbs the rest. */
+type TypeDefaultOf<TField, TType> = TType extends "checkbox" | "switch"
+    ? boolean
+    : TType extends "number" | "currency" | "percentage"
+      ? number
+      : TType extends "repeater"
+        ? TField extends { fields: infer TSubFields extends readonly FormFieldDefinition[] }
+            ? Array<InferFormData<TSubFields>>
+            : Array<Record<string, any>>
+        : TType extends "checkbox-group" | "switch-list"
+          ? any[]
+          : TType extends
+                  | "text"
+                  | "email"
+                  | "password"
+                  | "url"
+                  | "tel"
+                  | "date"
+                  | "datetime-local"
+                  | "datetime"
+                  | "time"
+                  | "textarea"
+            ? string
+            : any;
 
 type ArrayOr<TValue> = TValue extends unknown[] ? TValue : any[];
 
@@ -143,52 +159,70 @@ type IsUnion<TValue, TWhole = TValue> = TValue extends unknown
         : true
     : never;
 
-/** A literal to its primitive. A branded or template-literal string, and any
- *  non-literal, come back unchanged (the `infer` round trip only reproduces
- *  the type itself for a true literal). */
+type IsExact<Left, Right> =
+    (<T>() => T extends Left ? 1 : 2) extends <T>() => T extends Right ? 1 : 2 ? true : false;
+
+/** True for one concrete string or number literal. As a record key a literal
+ *  is a required property, while `string`, `number` and a template PATTERN
+ *  (`id_${string}`) are index signatures, which `{}` satisfies. */
+type IsLiteralKey<TValue extends string | number> = {} extends Record<TValue, 1> ? false : true;
+
+/** A literal to its primitive. Anything the consumer typed comes back
+ *  unchanged: a branded primitive (it has keys the primitive lacks), a
+ *  template pattern, the wide primitive itself. An enum MEMBER is a literal
+ *  and widens (`Colour.Red` to `string`): write `Colour.Red as Colour`. */
 type WidenLiteral<TValue> = TValue extends string
-    ? TValue extends `${infer TText}`
-        ? TText extends TValue
+    ? IsExact<keyof TValue, keyof string> extends true
+        ? IsLiteralKey<TValue> extends true
             ? string
             : TValue
         : TValue
     : TValue extends number
-      ? `${TValue}` extends `${infer TNumber extends number}`
-          ? TNumber extends TValue
+      ? IsExact<keyof TValue, keyof number> extends true
+          ? IsLiteralKey<TValue> extends true
               ? number
               : TValue
           : TValue
       : TValue extends boolean
         ? boolean
         : TValue extends bigint
-          ? bigint
+          ? IsExact<keyof TValue, keyof bigint> extends true
+              ? bigint
+              : TValue
           : TValue;
 
-/** One element or member inside an inline tuple, where everything was
- *  `const`-inferred: nested tuples to arrays, object members to writable
- *  primitives. A union was asserted and is kept; a bare `null`/`undefined`
- *  member says nothing about what the member holds, so it is `any`
- *  (`[{ product_id: null }]` must accept an id). */
+/** One element or member inside an inline tuple, where everything written
+ *  inline was `const`-inferred: nested tuples to arrays, object members to
+ *  writable primitives. Kept as written: a union (asserted); an object that
+ *  is not read-only through and through (an inline literal always is, so
+ *  this one was declared elsewhere: `[item]`, a class instance). A bare
+ *  `null`/`undefined` member says nothing about what the member holds, so
+ *  it is `any` (`[{ product_id: null }]` must accept an id), as is the
+ *  element of a nested empty array. */
 type WidenConst<TValue> =
     IsAny<TValue> extends true
         ? any
-        : [TValue] extends [null | undefined]
-          ? any
-          : IsUnion<TValue> extends true
-            ? TValue
+        : IsUnion<TValue> extends true
+          ? TValue
+          : [TValue] extends [null | undefined]
+            ? any
             : TValue extends string | number | boolean | bigint
               ? WidenLiteral<TValue>
               : TValue extends readonly unknown[]
                 ? IsInlineTuple<TValue> extends true
-                    ? Array<{ [Index in keyof TValue]: WidenConst<TValue[Index]> }[number]>
+                    ? TValue extends readonly []
+                        ? any[]
+                        : Array<{ [Index in keyof TValue]: WidenConst<TValue[Index]> }[number]>
                     : TValue
                 : TValue extends (...args: any[]) => unknown
                   ? TValue
-                  : TValue extends Date | File | Blob | Map<any, any> | Set<any>
-                    ? TValue
-                    : TValue extends object
-                      ? { -readonly [K in keyof TValue]: WidenConst<TValue[K]> }
-                      : TValue;
+                  : TValue extends object
+                    ? IsExact<TValue, Readonly<TValue>> extends true
+                        ? keyof TValue extends never
+                            ? TValue
+                            : { -readonly [K in keyof TValue]: WidenConst<TValue[K]> }
+                        : TValue
+                    : TValue;
 
 /**
  * One field with every key `FormFieldDefinition` does not declare typed as

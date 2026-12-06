@@ -16,12 +16,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   types. A field with no default is typed from its `type` (it was
   `unknown`): `string`, `number`, `boolean`, a repeater's rows from its
   `fields`, and `any` for select, autocomplete, radio, component, image and
-  file. `default: null` adds `null` to that. A type written with `as` is
-  kept. Types only; nothing changes at runtime. Two things may need a
-  touch: a cast that only compiled from `unknown` (`form.data.qty as
-  number` on a text field) is now an error where the types do not overlap,
-  and code that relied on a narrowed literal type sees the wider one
-  (#284).
+  file. `default: null` adds `null` to that, and `''` on one of those `any`
+  kinds stays `any`. A union, array, branded or template-pattern type
+  written with `as` is kept; a single literal widens even with `as`. Types
+  only; nothing changes at runtime. Three things may need a touch. A field
+  with no default was `unknown`, which accepted any write: a write of
+  another type (`form.data.due = new Date()` on a date field) is now an
+  error. A cast that only compiled from `unknown` (`form.data.qty as
+  number` on a text field) is an error where the types do not overlap. And
+  code that relied on a narrowed literal type sees the wider one (#284).
 
 - DXTable with rows passed as `items` (Inertia and client-side modes): a
   busy table keeps its rows. While `busy` (or the deprecated `loading`) is
