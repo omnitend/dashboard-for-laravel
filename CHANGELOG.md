@@ -19,6 +19,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   shown). A later refresh that has no rows keeps the headers and filters
   and shows the loader beneath them. A `table-busy` slot now renders in
   these modes too (#211).
+- A busy DXTable fades to and from its dimmed state over 0.2s (all data
+  modes, `api-url` included) instead of switching, so a quick refresh does
+  not blink. No fade under `prefers-reduced-motion`.
 
 ## [0.52.0] - 2026-12-05
 

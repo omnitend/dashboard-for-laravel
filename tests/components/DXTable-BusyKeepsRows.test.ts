@@ -1,6 +1,6 @@
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { render } from 'vitest-browser-vue';
-import { page } from 'vitest/browser';
+import { cdp, page } from 'vitest/browser';
 import DXTable from '../../resources/js/components/extended/DXTable.vue';
 import { customerData, customerFields } from '../fixtures/tableData';
 
@@ -171,18 +171,47 @@ describe.each(modes)('DXTable busy refresh with $name rows', ({ extraProps }) =>
 });
 
 describe('DXTable busy refresh, built styles', () => {
-  it('dims the kept table', async () => {
-    // Opacity, not a colour: computed colours ignore opacity.
-    await import('../../dist/style.css');
+  afterEach(async () => {
+    await cdp().send('Emulation.setEmulatedMedia', { features: [] });
+  });
+
+  const mountIdleTable = async () => {
     const screen = render(DXTable, {
       props: { items: customerData, fields: customerFields, busy: false },
     });
     await expect.element(screen.getByText(customerData[0].name)).toBeVisible();
-    const table = screen.container.querySelector('table')!;
+    return { screen, table: screen.container.querySelector('table')! };
+  };
+
+  it('fades the kept table to its dimmed state', async () => {
+    // Opacity, not a colour: computed colours ignore opacity.
+    const { screen, table } = await mountIdleTable();
     expect(Number(getComputedStyle(table).opacity)).toBe(1);
+    expect(getComputedStyle(table).transitionProperty).toContain('opacity');
+    expect(parseFloat(getComputedStyle(table).transitionDuration)).toBeGreaterThan(0);
+
+    await screen.rerender({ busy: true });
+    // A fade, not a switch: part-way a frame or two in, settled afterwards.
+    await nextFrame();
+    await nextFrame();
+    const partWay = Number(getComputedStyle(table).opacity);
+    expect(partWay).toBeGreaterThan(0.55);
+    await expect.poll(() => Number(getComputedStyle(table).opacity)).toBe(0.55);
+
+    await screen.rerender({ busy: false });
+    await expect.poll(() => Number(getComputedStyle(table).opacity)).toBe(1);
+  });
+
+  it('switches without a fade under reduced motion', async () => {
+    await cdp().send('Emulation.setEmulatedMedia', {
+      features: [{ name: 'prefers-reduced-motion', value: 'reduce' }],
+    });
+    // Positive control: the emulation took.
+    expect(matchMedia('(prefers-reduced-motion: reduce)').matches).toBe(true);
+    const { screen, table } = await mountIdleTable();
 
     await screen.rerender({ busy: true });
     await nextFrame();
-    expect(Number(getComputedStyle(table).opacity)).toBeLessThan(1);
+    expect(Number(getComputedStyle(table).opacity)).toBe(0.55);
   });
 });

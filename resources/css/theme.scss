@@ -2741,3 +2741,16 @@ thead tr:has(.dx-table-filter-cell) > td {
     --bs-spinner-animation-speed: calc(2 * var(--dx-loading-spinner-speed));
   }
 }
+
+// A busy table (bvn sets `aria-busy` and dims it to 0.55) fades in and out of
+// the dimmed state instead of switching, so a quick refresh does not blink.
+// All data modes; nothing else on the table changes opacity.
+.table.b-table {
+  transition: opacity 0.2s ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .table.b-table {
+    transition: none;
+  }
+}

@@ -560,7 +560,10 @@ been shown idle (`hasSettled`, which only goes true) a busy table stays
 mounted and bvn dims it through `aria-busy` (opacity 0.55, the provider-mode
 look); with no rows the loader renders BELOW the kept headers. "No rows"
 alone cannot be the test: a filter that matched nothing would unmount the
-input being typed in. Pinned by `DXTable-BusyKeepsRows.test.ts`. Styles are global in theme.scss under
+input being typed in. The dimming fades (`.table.b-table { transition:
+opacity 0.2s }` in theme.scss, all modes; none under reduced motion), so a
+test reading the dimmed opacity must poll. Pinned by
+`DXTable-BusyKeepsRows.test.ts`. Styles are global in theme.scss under
 `.dx-loading` with `--dx-loading-*` tokens. Three things that are not
 obvious:
 
