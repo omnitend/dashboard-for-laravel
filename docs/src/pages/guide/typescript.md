@@ -201,8 +201,13 @@ The rules:
 - `select`, `autocomplete`, `radio`, `component`, `image` and `file` are `any`
   without a typed default, because the field does not say what its values
   are. Give them one: `default: null as number | null`.
-- A type you write with `as` is kept exactly: a union, an interface array
-  (`[] as Line[]`), a branded string.
+- A type you write with `as` is kept: a union (`'draft' as Status`), an
+  interface array (`[] as Line[]`, `[] as readonly Line[]`), a branded
+  string. A single literal is always widened, `as` or not.
+- An enum member needs its enum: `default: Colour.Red as Colour`.
+- A repeater with inline `fields` types its rows from them, even when
+  `default` seeds some rows. Inside any other inline array, a `null` member
+  is `any`.
 - An inline OBJECT default keeps its literal, read-only type. Write
   `default: {} as Address`.
 

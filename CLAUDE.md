@@ -740,11 +740,16 @@ single-literal default widens to its primitive, a readonly tuple (only inline
 `const` inference makes one) to an array of widened elements, no default
 falls back to `TypeDefault` (the type-level twin of `defaultValueForType`:
 change them together), `null` adds `| null`. A UNION is never widened and a
-mutable array is kept: those were written with `as`. `WidenLiteral` keeps a
+mutable array, or a readonly one of unknown length, is kept: those were
+written with `as`. A repeater with a `fields` tuple takes its rows from
+`fields` even when `default` seeds rows; a bare `null` member inside an
+inline array is `any`; an `any` default stays `any`; the default is read
+through `"default" extends keyof`, so a declared optional `default?:`
+keeps its `| undefined`. `WidenLiteral` keeps a
 branded string because the `` `${infer T}` `` round trip reproduces only a
 true literal. Inline object defaults are left alone (an asserted interface
 cannot be told from an inline literal). Pinned by
-`tests/types/DefineFormDataTypes.fixture.ts` (29 errors against the old
+`tests/types/DefineFormDataTypes.fixture.ts` (red against the old
 inference).
 
 ### DXCurrencyInput decimals (#220)

@@ -21,6 +21,14 @@ interface Line {
     kind: 'goods' | 'service';
 }
 
+enum Colour {
+    Red = 'red',
+    Blue = 'blue',
+}
+declare const untyped: any;
+// A field typed elsewhere with an OPTIONAL default keeps `| undefined`.
+declare const declaredSelect: { key: 'declared'; type: 'select'; default?: string };
+
 const { form } = defineForm([
     // ——— literal defaults widen to their primitive
     { key: 'email', type: 'email', default: '' },
@@ -66,6 +74,27 @@ const { form } = defineForm([
     { key: 'agreed', type: 'checkbox', default: false as boolean },
     { key: 'code', type: 'text', default: 'A' as 'A' | 'B' },
     { key: 'starts', type: 'component', default: new Date() },
+    { key: 'frozen', type: 'checkbox-group', default: [] as readonly Status[] },
+    { key: 'frozenLines', type: 'component', default: [] as readonly Line[] },
+    { key: 'colour', type: 'select', default: Colour.Red as Colour },
+    { key: 'anything', type: 'text', default: untyped },
+    // ——— inside an inline array: null says nothing, an asserted union is kept
+    {
+        key: 'seeded',
+        type: 'component',
+        default: [{ product_id: null, qty: 1, kind: 'goods' as Line['kind'] }],
+    },
+    // ——— a repeater's rows come from `fields`, whatever the seed rows hold
+    {
+        key: 'seededRows',
+        type: 'repeater',
+        default: [{ name: 'First' }],
+        fields: [
+            { key: 'name', type: 'text' },
+            { key: 'qty', type: 'number' },
+        ],
+    },
+    declaredSelect,
 ]);
 
 export type Checks = [
@@ -96,6 +125,15 @@ export type Checks = [
     Expect<Equal<typeof form.data.agreed, boolean>>,
     Expect<Equal<typeof form.data.code, 'A' | 'B'>>,
     Expect<Equal<typeof form.data.starts, Date>>,
+    Expect<Equal<typeof form.data.frozen, readonly Status[]>>,
+    Expect<Equal<typeof form.data.frozenLines, readonly Line[]>>,
+    Expect<Equal<typeof form.data.colour, Colour>>,
+    Expect<Equal<typeof form.data.anything, any>>,
+    Expect<
+        Equal<typeof form.data.seeded, Array<{ product_id: any; qty: number; kind: Line['kind'] }>>
+    >,
+    Expect<Equal<typeof form.data.seededRows, Array<{ name: string; qty: number }>>>,
+    Expect<Equal<typeof form.data.declared, string | undefined>>,
 ];
 
 // ——— the writes the issue reported now compile
@@ -106,6 +144,9 @@ form.data.nickname = 'Ada';
 form.data.rows.push({ name: 'Widget', qty: 2 });
 form.data.roles.push('owner');
 form.data.due = null;
+form.data.seeded[0].product_id = 5;
+form.data.seededRows.push({ name: 'Second', qty: 2 });
+form.data.colour = Colour.Blue;
 
 // ——— and a wrong write is still an error
 // @ts-expect-error a string field does not take a number

@@ -47,29 +47,62 @@ export type InferFormData<TFields extends readonly FormFieldDefinition[]> = {
  * - `null`: that same type, or `null`;
  * - a single literal: its primitive (`"" → string`, `0 → number`,
  *   `false → boolean`);
- * - a readonly tuple (only inline `const` inference produces one): an array
- *   of its widened elements, or the type's own default when it is empty;
- * - anything else is a type the consumer WROTE (`[] as Line[]`, `null as
- *   string | null`, `"draft" as Status`, a branded string) and is kept.
+ * - a readonly TUPLE (only inline `const` inference produces one): an array
+ *   of its widened elements; the type's own default when it is empty; and
+ *   for a repeater with a `fields` tuple, rows typed from those sub-fields
+ *   (new rows are added from `fields`, whatever the seed rows held);
+ * - anything else is a type the consumer WROTE (`[] as Line[]`, `[] as
+ *   readonly Line[]`, `null as string | null`, `"draft" as Status`, a
+ *   branded string, an enum member, `any`) and is kept.
  *
  * A union is never widened: `const` inference gives a single literal, so a
- * union was asserted (or is `boolean`, which is already wide).
+ * union was asserted (or is `boolean`, which is already wide). That holds
+ * inside an inline tuple's elements and their members too.
  */
-type FieldDataType<TField> = TField extends { default: infer TDefault }
-    ? [TDefault] extends [undefined]
-        ? TypeDefault<TField>
-        : [TDefault] extends [null]
-          ? TypeDefault<TField> | null
-          : IsUnion<TDefault> extends true
-            ? TDefault
-            : TDefault extends readonly unknown[]
-              ? TDefault extends unknown[]
-                  ? TDefault
-                  : TDefault extends readonly []
-                    ? ArrayOr<TypeDefault<TField>>
-                    : Array<WidenConst<TDefault[number]>>
-              : WidenLiteral<TDefault>
+type FieldDataType<TField> = "default" extends keyof TField
+    ? DefaultDataType<TField, TField["default"]>
     : TypeDefault<TField>;
+
+type DefaultDataType<TField, TDefault> =
+    IsAny<TDefault> extends true
+        ? any
+        : [TDefault] extends [undefined]
+          ? TypeDefault<TField>
+          : [TDefault] extends [null]
+            ? TypeDefault<TField> | null
+            : IsUnion<TDefault> extends true
+              ? TDefault
+              : TDefault extends readonly unknown[]
+                ? IsInlineTuple<TDefault> extends true
+                    ? InlineTupleDataType<TField, TDefault>
+                    : TDefault
+                : WidenLiteral<TDefault>;
+
+/** Readonly AND of known length: what `const` inference makes of `[...]`.
+ *  `[] as readonly Line[]` has an unknown length and `[] as Line[]` is
+ *  mutable; both were written and are kept. */
+type IsInlineTuple<TValue extends readonly unknown[]> = TValue extends unknown[]
+    ? false
+    : number extends TValue["length"]
+      ? false
+      : true;
+
+type InlineTupleDataType<TField, TTuple extends readonly unknown[]> = TField extends {
+    type: "repeater";
+    fields: infer TSubFields extends readonly FormFieldDefinition[];
+}
+    ? // `fields` is declared as a mutable array, so an inline list is
+      // inferred as a MUTABLE tuple: known length is the whole test here.
+      number extends TSubFields["length"]
+        ? WidenTuple<TField, TTuple>
+        : Array<InferFormData<TSubFields>>
+    : WidenTuple<TField, TTuple>;
+
+type WidenTuple<TField, TTuple extends readonly unknown[]> = TTuple extends readonly []
+    ? ArrayOr<TypeDefault<TField>>
+    : Array<{ [Index in keyof TTuple]: WidenConst<TTuple[Index]> }[number]>;
+
+type IsAny<TValue> = 0 extends 1 & TValue ? true : false;
 
 /** What `defaultValueForType` seeds, as a type. Kinds whose value shape the
  *  field does not determine (a select's option values, a custom component, an
@@ -131,19 +164,31 @@ type WidenLiteral<TValue> = TValue extends string
           ? bigint
           : TValue;
 
-/** Inside an inline tuple everything was `const`-inferred, so widen all the
- *  way down: nested tuples to arrays, object members to writable primitives. */
-type WidenConst<TValue> = TValue extends string | number | boolean | bigint
-    ? WidenLiteral<TValue>
-    : TValue extends readonly unknown[]
-      ? Array<WidenConst<TValue[number]>>
-      : TValue extends (...args: any[]) => unknown
-        ? TValue
-        : TValue extends Date | File | Blob | Map<any, any> | Set<any>
-          ? TValue
-          : TValue extends object
-            ? { -readonly [K in keyof TValue]: WidenConst<TValue[K]> }
-            : TValue;
+/** One element or member inside an inline tuple, where everything was
+ *  `const`-inferred: nested tuples to arrays, object members to writable
+ *  primitives. A union was asserted and is kept; a bare `null`/`undefined`
+ *  member says nothing about what the member holds, so it is `any`
+ *  (`[{ product_id: null }]` must accept an id). */
+type WidenConst<TValue> =
+    IsAny<TValue> extends true
+        ? any
+        : [TValue] extends [null | undefined]
+          ? any
+          : IsUnion<TValue> extends true
+            ? TValue
+            : TValue extends string | number | boolean | bigint
+              ? WidenLiteral<TValue>
+              : TValue extends readonly unknown[]
+                ? IsInlineTuple<TValue> extends true
+                    ? Array<{ [Index in keyof TValue]: WidenConst<TValue[Index]> }[number]>
+                    : TValue
+                : TValue extends (...args: any[]) => unknown
+                  ? TValue
+                  : TValue extends Date | File | Blob | Map<any, any> | Set<any>
+                    ? TValue
+                    : TValue extends object
+                      ? { -readonly [K in keyof TValue]: WidenConst<TValue[K]> }
+                      : TValue;
 
 /**
  * One field with every key `FormFieldDefinition` does not declare typed as
