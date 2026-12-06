@@ -554,8 +554,13 @@ specificity and win by source order (mono last: code in a heading stays mono).
 
 ### DXLoading (soft loader, 0.45.0)
 
-The one loader: DXTable's client/Inertia busy state renders it too (#211
-tracks keeping rows during a refresh). Styles are global in theme.scss under
+The one loader: DXTable's client/Inertia busy state renders it too, in
+place of the table on a FIRST load only (#211). After the table has once
+been shown idle (`hasSettled`, which only goes true) a busy table stays
+mounted and bvn dims it through `aria-busy` (opacity 0.55, the provider-mode
+look); with no rows the loader renders BELOW the kept headers. "No rows"
+alone cannot be the test: a filter that matched nothing would unmount the
+input being typed in. Pinned by `DXTable-BusyKeepsRows.test.ts`. Styles are global in theme.scss under
 `.dx-loading` with `--dx-loading-*` tokens. Three things that are not
 obvious:
 
